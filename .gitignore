@@ -21,3 +21,8 @@ output
 
 .claude/
 BUILD/
+
+/output/
+
+/3rd/
+/3rdTools/
