@@ -23,6 +23,7 @@ output
 BUILD/
 
 /output/
+/output_*/
 
 /3rd/
 /3rdTools/
