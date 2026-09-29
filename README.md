@@ -68,7 +68,7 @@ Most scripts support both interactive mode and command-line arguments. Run `pyth
 
     - Notable libraries used by some scripts (see [Script List](#script-list) for actual requirements; the following are examples only):
 
-      `mss` (screenshots), `Pillow`/`numpy`/`opencv-python` (image processing), `PyMuPDF`/`pypdf` (PDF processing), `boto3` (S3 access and uploads), and `pynput` (keyboard input monitoring)
+      `mss` (screenshots), `Pillow`/`numpy`/`opencv-python` (image processing), `PySide6` (GUI), `PyMuPDF`/`pypdf` (PDF processing), `boto3` (S3 access and uploads), and `pynput` (keyboard input monitoring)
 
   - **Install Python dependencies:**
 

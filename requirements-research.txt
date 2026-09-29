@@ -3,3 +3,4 @@
 # Dependencies used only by tools/research/
 numpy
 opencv-python
+PySide6

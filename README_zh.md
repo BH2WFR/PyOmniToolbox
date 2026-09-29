@@ -68,7 +68,7 @@
 
     - 部分脚本依赖的特色库（**参考后面的[「脚本列表」](#脚本列表)章节**中所写的依赖库，下一行仅为举例，不代表实际依赖）：
 
-      `mss`（截图）、`Pillow`/`numpy`/`opencv-python`（图像处理）、`PyMuPDF`/`pypdf`（PDF 处理）、`boto3`（S3 存储访问与上传）、`pynput`（键盘监听）
+      `mss`（截图）、`Pillow`/`numpy`/`opencv-python`（图像处理）、`PySide6`（GUI）、`PyMuPDF`/`pypdf`（PDF 处理）、`boto3`（S3 存储访问与上传）、`pynput`（键盘监听）
 
   - **一键安装 Python 库依赖：**
 
