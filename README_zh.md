@@ -272,7 +272,7 @@
 | 脚本                                | 描述                                                         | 依赖                                    |
 | ----------------------------------- | ------------------------------------------------------------ | --------------------------------------- |
 | `tools/windows/file-association.py` | 仅 Windows，**为指定扩展名的文件在系统中注册指定 EXE 作为打开方式的工具**：<br />可用于给一些便携软件注册对指定扩展名的打开方式 | **仅 Windows**<br />**需要提权** |
-| `tools/macos/script-to-app.py`      | 仅 macOS，**将任意 Python 脚本打包为 macOS `.app` 包的工具**：<br />用于**将任意 Python 脚本作为文件的打开方式**，可自动加入 Python 依赖 | **仅 macOS** |
+| `tools/macos/script-to-app.py` | 在 `~/Applications/PersonalScripts/` 创建可用作文件打开方式的 `.app` 启动器，使用选定的 Python 环境，不打包依赖。支持中文名称和文件路径，`.app` 可移动或重命名。 | **仅 macOS** |
 | `tools/windows/script-to-app.py` | 仅 Windows，针对任意 Python 脚本制作 CMD 启动器并放置到 `Program Files`：<br />用于**将任意 Python 脚本作为文件的打开方式**，可自动加入 Python 依赖 | **仅 Windows**<br />**需要提权** |
 
 ### 文本处理

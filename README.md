@@ -280,7 +280,7 @@ Core utility package: `utils/` — separates console, runtime environment, syste
 | Script | Description | Requirements |
 | ------ | ----------- | ------------ |
 | `tools/windows/file-association.py` | Windows-only tool that **registers a selected EXE as an Open With handler for specified file extensions:**<br />Useful for registering file associations for portable applications. | **Windows only**<br />**Elevation required** |
-| `tools/macos/script-to-app.py` | macOS-only tool that **packages any Python script as a macOS `.app`:**<br />Makes any Python script available as an Open With application and can automatically include Python dependencies. | **macOS only** |
+| `tools/macos/script-to-app.py` | Creates an Open With `.app` launcher in `~/Applications/PersonalScripts/`, using a selected Python environment without bundling its dependencies. Supports Unicode names and file paths; the `.app` can be moved or renamed. | **macOS only** |
 | `tools/windows/script-to-app.py` | Windows-only tool that creates a CMD launcher for any Python script and places it under `Program Files`:<br />Makes any Python script available as an Open With application and can automatically include Python dependencies. | **Windows only**<br />**Elevation required** |
 
 ### Text Processing
