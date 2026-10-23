@@ -59,6 +59,7 @@ ignore-list:
         - "dist/"
         - "BUILD/"
         - "INSTALL/"
+        - "network/rclone-sync/"
     platform-specific:
         # 规范：windows, linux, macos
         windows:
