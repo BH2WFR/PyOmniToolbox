@@ -26,6 +26,7 @@ BUILD/
 /output_*/
 
 /deps/
+/dist/
 
 /tmp/
 
