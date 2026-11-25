@@ -1,5 +1,0 @@
--r requirements.txt
-
-# Dependencies used only by tools/research/
-Pillow
-PySide6

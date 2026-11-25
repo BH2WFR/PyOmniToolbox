@@ -2,9 +2,10 @@
 
 #* FOR INTERNAL USE ONLY, DO NOT INSTALL THESE PACKAGES UNLESS YOU KNOW WHAT YOU ARE DOING
 
-# Standalone executable builders used by compile-script.py
-Nuitka
-PyInstaller
+# Portable project release builder
+uv>=0.9.16
+filelock
+distlib
 
 # Platform integrations used by optional/test code
 pyobjc-framework-Cocoa; sys_platform == "darwin"

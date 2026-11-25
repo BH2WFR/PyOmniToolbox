@@ -25,8 +25,7 @@ BUILD/
 /output/
 /output_*/
 
-/3rd/
-/3rdTools/
+/deps/
 
 /tmp/
 
@@ -34,3 +33,6 @@ BUILD/
 
 *.patch.yaml
 *.patch.json
+
+./run-script
+./run-script.exe
