@@ -13,6 +13,7 @@ YAML files and lock files belong to that user. A direct root session without
 
 | User file | Settings |
 | --- | --- |
+| `audio-recorder.yaml` | Audio Recorder remembers the selected output directory and WAV/MP3 format. |
 | `config.yaml` | General tool settings; empty initially. `rclone-sync.config-password` stores an optional encrypted rclone password. `network-info-uploader` retains the `upload-ipaddress` section, which contains `bucket`, `endpoint`, `access-id`, `secret`. |
 | `text-processor.yaml` | Text and Path Processor saves each preference when changed. `use_result_for_next_operation` defaults to true. `variable_syntax` accepts `cmd`, `Bash` or `PowerShell` and defaults to `cmd` on Windows and `Bash` elsewhere. |
 | `screen-mask.yaml` | Screen Mask saves `background_color` (default `#000000`), `border_color` (default `#0000ff`), and separate border widths in logical pixels. Solid blocks use `border_width` (0–32, default 2) and hollow frames use `hollow_border_width` (1–32, default 5). Changes become defaults for new windows and future launches. Each window starts at 100% opacity and remembers its width for each mode when switching. On Linux, the active display (`WAYLAND_DISPLAY` or `DISPLAY`) identifies the desktop session for repeated launches. |
