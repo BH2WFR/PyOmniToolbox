@@ -4,7 +4,7 @@
 
 // These names exist only during the startup of one selected process.
 inline void object_name(wchar_t (&name)[80], DWORD pid, const wchar_t* purpose) {
-    swprintf_s(name, L"Local\\PersonalScripts.LocaleLauncher.%lu.%ls", pid, purpose);
+    swprintf_s(name, L"Local\\PyOmniToolbox.LocaleLauncher.%lu.%ls", pid, purpose);
 }
 
 struct Profile {

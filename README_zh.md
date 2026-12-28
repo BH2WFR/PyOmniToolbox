@@ -1,12 +1,10 @@
 # PyOmniToolbox
 
-[Click Here to read English version](./README.md)
+[English](./README.md) · [快速上手](#快速上手) · [脚本列表](#脚本列表)
 
-**GitHub**: https://github.com/BH2WFR/PersonalScripts
+PyOmniToolbox 是一套适用于 Windows、macOS 和 Linux 的日常工具，可以处理 PDF、批量整理文件、下载视频和排查系统问题。打开图形启动器即可按分类选择工具，也可以在终端中按名称运行。
 
-**开源协议：GPL v3**
-
-**个人常用的跨平台脚本合集**，涵盖 PDF 处理、文件管理、视频下载和系统维护等。多数脚本在命令行中运行，部分提供图形界面。
+**开源协议：GPL v3，要求引用本项目代码、或借鉴本项目代码所生成的产物，也要强制保持传染性开源。禁止商用。**
 
 **主要特色功能**（重点加粗，完整清单见[脚本列表](#脚本列表)）
 
@@ -76,329 +74,285 @@
 > - **效率工具**
 >   - **屏幕遮挡块**，可用实心色块遮住字幕，或用空心框圈出正在阅读的段落
 
-大多数脚本既可按提示操作，也可直接传入命令行参数。运行 `python <脚本名>.py --help` 查看用法。
+## 快速上手
 
-## 配置与启动指南
+Windows、macOS 和 Linux 均提供[图形和命令行启动器](#打开启动器)。两个启动器共享配置，会列出当前系统支持的工具，也可以添加自己的脚本目录。
 
-### 跨平台启动器与运行环境
+- **使用便携版**时，解压适合当前系统的完整压缩包，即可[打开启动器](#打开启动器)。如果包内已包含 `deps/python/`，无需另装 Python 和随附的 Python 库。
+- **使用源码**时，从 [GitHub](https://github.com/BH2WFR/PyOmniToolbox) 下载并解压源码，按下面的说明安装依赖。请保留完整的项目目录，单独复制某个脚本可能无法运行。
 
-Windows、macOS 和 Linux 均提供[图形和命令行启动器](#如何使用启动器)。两者共享配置，按平台识别可用工具，支持添加自己的脚本目录。需要管理员权限的工具会自行申请提权。
+### Conda 与 Python 环境
 
-发布包可自带便携 Python 和项目依赖。启动脚本依次查找 `deps/python/` 中的 Python、Conda 环境和 `PATH` 中的 Python。Conda 默认使用 `base`，可在 `~/.config/PyOmniToolbox/conda-env.txt` 中指定其他环境。
+- Python 版本应为 **3.13 或更高版本**。如果电脑上还没有 Conda，推荐使用 **Miniconda**，占用空间比 Anaconda 小。
+- 启动器依次查找 `deps/python/` 中的便携 Python、Conda 环境和 `PATH` 中的 Python。Conda 默认使用 `base` 环境。要使用其他环境，请将环境名写入 `~/.config/PyOmniToolbox/conda-env.txt`，并将下面命令中的 `base` 换成该环境名。
+- 两个启动器都需要安装 `PyYAML` 和 `pathspec`。图形启动器还需要 `PySide6` 和 `filelock`，Windows 下另需 `pywin32`。
+- 每个工具所需的 Python 库和外部程序见[脚本列表](#脚本列表)。
 
-### 依赖安装与平台配置
+建议在项目根目录打开终端，**统一安装启动器和所有公开工具的 Python 依赖**。
 
-- **Conda 与 Python 环境：**
+```sh
+conda run -n base python -m pip install -r requirements.txt
+```
 
-  - 如本电脑无 Conda，**建议安装体积占用较小的 Miniconda**，而不是较为庞大的 Anaconda；
+如果使用 `PATH` 中的 Python，请在对应环境中运行 `python -m pip install -r requirements.txt`。
 
-  - Python 版本应为 **3.13+**
+### 打包便携 Python 环境（可选）
 
-  - 需要安装的 Python 库：
+如果想将工具箱和 Python 环境一起带到另一台同平台电脑上使用，请用 Git 克隆项目。创建压缩包需要 Git 工作目录，直接下载的源码 ZIP 缺少打包所需的 Git 记录。
 
-    - **启动器依赖（必装！）**：
+```sh
+git clone https://github.com/BH2WFR/PyOmniToolbox.git
+cd PyOmniToolbox
+```
 
-      两个启动器都需要 `PyYAML` 和 `pathspec`。GUI 启动器还需安装 `PySide6`、`filelock`，Windows 下另需 `pywin32`。
+安装上面的 Python 依赖，确保能在终端中直接运行 `git` 和 `uv`，然后在项目根目录运行以下命令打开打包菜单。首次构建通常需要联网下载 Python 和依赖库。
 
-    - 各工具的依赖库见[脚本列表](#脚本列表)。
+```sh
+conda run --no-capture-output -n base python package-project.py
+```
 
-  - **统一安装启动器和所有公开工具的 Python 依赖。**
+- `build-runtime` 创建便携 Python 环境，或在 `deps/python/` 中原地更新依赖。
+- `package` 检查运行环境，按需更新依赖，再将当前平台的压缩包写入 `BUILD/`。加上 `--with-resources` 可一并打包本地工具和 OCR 模型。
+- 已有便携环境时，也可以用 `deps/python/` 中的 Python 运行打包脚本。需要从头构建 Python 环境和全部依赖再打包时，请用 Conda 运行 `conda run -n base python package-project.py package --refresh`。
 
-    ```sh
-    conda run -n base python -m pip install -r requirements.txt
-    ```
+### 各系统的安装与配置建议
 
-    `requirements-internal.txt` 仅供项目内部使用。
+#### Windows
 
-- **可选：打包便携 Python 环境。** 安装项目依赖，并确保能从 PATH 调用 Git 和 uv，然后在项目根目录打开菜单：
+- **仅支持 Windows 10 及以上版本**。建议另行安装 **PowerShell 7**，部分工具无法使用系统自带的 Windows PowerShell 5.1 运行。
+- 建议使用 **Scoop** 安装命令行工具，使用 **WinGet** 安装图形界面工具。
 
-  ```sh
-  conda run --no-capture-output -n base python package-project.py
+  > 不建议逐个下载可执行文件并手动修改 `PATH`。使用包管理器可以省去反复配置路径的麻烦，也方便检查和安装更新。
+
+- 启动器中的 `[SUDO]` 表示工具需要管理员权限。**建议安装 [gsudo](https://github.com/gerardog/gsudo)**，方便在原终端中提权并继续交互。命令行工具会依次尝试 `gsudo`、支持原窗口交互的 Windows sudo 和系统 UAC 授权。
+
+  ```powershell
+  scoop install gsudo
   ```
 
-  也可以用 `deps/python/` 中的 Python 运行打包脚本。`build-runtime` 原地更新依赖，`package` 检查运行时、按需更新依赖，再将当前平台的发布包写入 `BUILD/`。需要从头构建 CPython 和全部依赖再打包时，用 Conda Python 运行 `package-project.py package --refresh`。打包时可加 `--with-resources` 附带本地工具和 OCR 模型。
+- 如需运行 Bash 脚本，可安装 **Git for Windows**。确保终端能找到 `git` 命令，启动器即可据此查找 Git Bash。
 
-- **Windows：**
+#### macOS
 
-  - **仅支持 Windows 10 及以上版本的系统**；本文档中平台 `Windows` 均指 Windows 10 及以上版本；
+- 建议使用 **Homebrew** 安装命令行工具（Formulae）和图形界面工具（Casks）。
+- 部分工具（如 `display-manager`）仅支持配备 Apple 芯片的 Mac。
+- 需要管理员权限时，命令行工具会在终端中通过 `sudo` 提权，图形工具和图形启动器会弹出系统授权对话框。即使从图形启动器打开命令行工具，也请在终端中输入密码。
+- 从图形启动器打开命令行工具时，如系统询问是否允许控制「终端」，请允许。麦克风、屏幕录制、辅助功能等权限需单独授予，可在「系统设置 → 隐私与安全性」中管理。
 
-  - 建议使用 **Scoop 包管理器**安装命令行工具，并使用 **WinGet 包管理器**安装图形界面工具；
+#### Linux
 
-    > **强烈不建议**通过手动下载可执行文件，并通过添加环境变量的方式管理命令行工具，这非常烦琐。
-    > 交给包管理器可大大减少在这方面耗费的时间，还能做到自动检测更新！
+- 建议使用发行版自带的包管理器安装依赖工具，例如 Debian 和 Ubuntu 下的 **APT**。
+- 没有图形桌面时，启动器会隐藏图形工具、截图工具等需要桌面环境的脚本。
+- 部分键盘钩子和截图工具仅支持 X11。在 Wayland 下，命令行启动器会隐藏这些工具，图形启动器会将其灰显。
 
-  - 建议**安装 PowerShell 7**（不是系统自带的 PowerShell 5）
+### 安装依赖工具与设置 PATH
 
-  - `[SUDO]` 表示脚本在 Windows 上需要管理员权限。Windows 依次尝试 `gsudo`、支持原窗口交互的 Windows sudo 和系统 UAC 授权。可通过 `scoop install gsudo` 安装 [gsudo](https://github.com/gerardog/gsudo)。
+根据[脚本列表](#脚本列表)第三列的要求，用包管理器安装所需的外部程序。如果习惯用图形界面，推荐使用 [UniGetUI](https://github.com/Devolutions/UniGetUI)，可集中查找、安装和升级由 Windows 下的 Scoop、WinGet 或 macOS 下的 Homebrew 管理的软件。
 
-  - 如需 Bash 支持，可**安装 Git**，启动器启动时会从 `git` 命令所在路径推导出 Git Bash 的所在路径；
+**以下命令仅供参考。** 请选择自己系统对应的命令，只保留需要的软件包再运行。Linux 下的软件包名称和软件源可能因发行版和版本而异。
 
-    - 后续可能会加入通过 Cygwin 查找 Bash 的功能，并使其优先于通过 Git 查找 Bash。
+```sh
+# Windows（Scoop）
+scoop install ffmpeg yt-dlp aria2 smartmontools ghostscript
 
-- **macOS：**
+# macOS（Homebrew）
+brew install ffmpeg yt-dlp aria2 smartmontools ghostscript
 
-  - 建议使用 **Homebrew 包管理器**安装命令行工具（Formulae）和图形界面工具（Cask）；
-  - 部分工具（如 `macos/display-manager`）仅支持配备 Apple Silicon 处理器的 Mac；
+# Debian / Ubuntu（APT）
+sudo apt install ffmpeg yt-dlp aria2 smartmontools ghostscript
+```
 
-- **Linux：**
+在 macOS 上需要读写 NTFS 分区时，还需安装 macFUSE 和第三方 [gromgit/fuse](https://github.com/gromgit/homebrew-fuse) 提供的 `ntfs-3g-mac`。
 
-  - 如系统无图形界面，则部分涉及带图形界面、或截屏等依赖图形界面环境的工具将无法启动，启动器中也会将这些脚本进行隐藏。
-  - 部分键盘钩子或截图工具仅支持 X11。在 Wayland 下，命令行启动器会隐藏这些工具，GUI 启动器会将其灰显。
+```sh
+brew install --cask macfuse
+brew install gromgit/fuse/ntfs-3g-mac
+```
 
-- **其他：**
+- **建议将项目根目录加入 `PATH` 环境变量**，即存放 `pyomni.ps1` 和 `pyomni.sh` 的目录。这样可以在任意目录中直接运行 `pyomni.ps1` 或 `pyomni.sh`。
+- 手动安装外部程序时，将**可执行文件所在的目录**加入 `PATH`。例如，若 FFmpeg 位于 `C:\Tools\ffmpeg\bin\ffmpeg.exe`，应添加 `C:\Tools\ffmpeg\bin`。重新打开终端，运行 `ffmpeg -version` 检查是否安装成功。
 
-  - 推荐使用 **UniGetUI** 软件（[https://github.com/Devolutions/UniGetUI](https://github.com/Devolutions/UniGetUI)），以图形化方式管理系统包管理器，方便一键查找、安装、升级由包管理器安装的软件（支持 Windows 下的 Scoop/WinGet 和 macOS 下的 Homebrew）。
-  - 如不清楚脚本的功能和原理，请借助 agent 来辅助使用。
+### 打开启动器
 
-- **环境变量**：
+在源码目录或解压后的便携版目录中，任选一种方式启动。
 
-  - **建议将本路径加入到 `PATH` 环境变量中**，方便直接通过 `pyomni.ps1` 或 `pyomni.sh` 启动启动器；
-  - 启动器个人配置请参考后面的[「如何使用启动器」](#如何使用启动器)章节。
-
-- **各脚本所依赖的命令行工具和 Python 库：**
-
-  - 参考后面[「脚本列表」](#脚本列表)章节中的表格，并建议通过**包管理器**安装对应的依赖工具和 Python 库。
-
-    **参考安装命令（仅供参考，不可以直接复制粘贴运行）：**
-
-    ```sh
-    # Windows (scoop)
-    scoop install ffmpeg yt-dlp aria2 smartmontools ghostscript
-    
-    # macOS (brew)
-    brew install ffmpeg yt-dlp aria2 smartmontools ghostscript ntfs-3g
-    brew install --cask macfuse
-    
-    # Linux (apt) 具体发行版和系统版本下，安装命令可能有差异，甚至需要添加自定义的软件源
-    sudo apt install ffmpeg yt-dlp aria2 smartmontools ghostscript
-    ```
-
-### 项目结构
-
-核心工具包：`utils/` — 提供控制台、运行环境、系统、路径、交互、PDF 和大模型 API 公共功能，由 `utils/__init__.py` 统一导出，PDF 与 GUI 依赖按需加载。
-
-- **所有工具脚本**都在 **`./tools/` 目录**中，如 `./tools/network`、`./tools/multimedia`、`./tools/windows` 等；
-
-  - 但查找或执行脚本时，应忽略 `tools` 这一级；如脚本 `./tools/network/rclone-sync.py`，启动时应直接输入 `network/rclone-sync.py` 或 `rclone-sync`。
-
-- 所有 Python 脚本**均依赖 `./utils` 中的共享工具包**，其中包含交互式文本输入/路径输入、交互式菜单选择、路径处理、提权、依赖工具检查、ANSI ESC 命令行文本颜色等功能。
-
-  > **不可以把功能脚本单独拿出来运行**，会因找不到 `utils` 中的依赖代码而报错！
-
-- 在 Qt Creator 中编辑并保存 PySide6 表单后，从项目根目录运行 `conda run -n base python _pyside6_uic.py`。脚本会递归编译 `launcher/` 和 `tools/` 下所有 `.ui` 文件，在每个表单所在目录生成 `ui_<name>.py`。请将修改的表单和对应的生成文件一起提交。
-
-### 如何使用启动器
-
-从源码目录或解压后的发布目录运行下表中的入口即可。
-
-| 平台 | GUI 启动器 | 命令行启动器 |
+| 系统 | 图形启动器 | 命令行启动器 |
 | --- | --- | --- |
-| Windows | 双击 `pyomni-gui.bat`，或在 PowerShell 中运行 `.\pyomni-gui.ps1` | 双击 `pyomni.bat`，或运行 `.\pyomni.ps1` |
-| macOS | 在 Finder 中双击 `pyomni-gui.command`，或在终端运行 `./pyomni-gui.sh` | 双击 `pyomni.command`，或运行 `./pyomni.sh` |
-| Linux | 在桌面环境中运行 `./pyomni-gui.sh` | 在终端运行 `./pyomni.sh` |
+| Windows 10 及以上 | 双击 `pyomni-gui.bat`，或在 PowerShell 中运行 `.\pyomni-gui.ps1` | 双击 `pyomni.bat`，或在 PowerShell 中运行 `.\pyomni.ps1` |
+| macOS | 在访达中双击 `pyomni-gui.command`，或在终端运行 `./pyomni-gui.sh` | 双击 `pyomni.command`，或在终端运行 `./pyomni.sh` |
+| Linux | 在桌面环境中运行 `./pyomni-gui.sh` | 运行 `./pyomni.sh` |
 
-#### GUI 启动器 `pyomni-gui.py`
+**图形启动器**中，双击工具即可运行。需要传入参数时，在 **Arguments** 中填写，含空格的路径用双引号括起。标有 `[SUDO]` 的工具需要管理员权限，请选择 **Run Elevated**。
 
-双击脚本或选中后按 **Enter** 运行。提权运行请点 **Run Elevated**。参数填在 **Arguments** 中，含空格的路径用双引号括起。
+在**命令行启动器**中，输入编号或工具名并按 <kbd>Enter</kbd>。可以在后面追加参数，例如输入 `http-server --help` 查看用法。工具重名时可加上分类，如 `windows/privacy-cleaner` 或 `macos/privacy-cleaner`。
 
-#### 命令行启动器 `pyomni.py`
-
-不带参数时，启动器列出当前系统、架构和桌面环境支持的工具。输入编号或脚本名即可运行，也可以在其后追加参数，例如 `15 --help`。已知脚本名时，可在命令行中直接指定，后续参数会原样传给工具。
+也可以从项目根目录直接运行命令。
 
 | 用途 | Windows PowerShell | macOS / Linux |
 | --- | --- | --- |
 | 列出可用工具 | `.\pyomni.ps1 --list` | `./pyomni.sh --list` |
-| 查看某个工具的帮助 | `.\pyomni.ps1 http-server --help` | `./pyomni.sh http-server --help` |
-| 在本机预览当前目录 | `.\pyomni.ps1 http-server . --bind 127.0.0.1 --port 8080` | `./pyomni.sh http-server . --bind 127.0.0.1 --port 8080` |
+| 查看工具帮助 | `.\pyomni.ps1 http-server --help` | `./pyomni.sh http-server --help` |
+| 仅在本机预览当前目录 | `.\pyomni.ps1 http-server . --bind 127.0.0.1 --port 8080` | `./pyomni.sh http-server . --bind 127.0.0.1 --port 8080` |
 
-工具名可以省略目录和扩展名。例如，`http-server` 和 `network/http-server.py` 指向同一个工具。若有重名，启动器会列出匹配项供选择。可用 `@0:` 指定项目主目录，`@1:` 指定第一个附加分组，`@test:` 指定已启用的测试分组。需要查看解释器和终端环境时，可运行 `python pyomni.py --env-info --list`。
+启动预览后，在浏览器中打开 `http://127.0.0.1:8080/`。在终端按 <kbd>Ctrl</kbd>+<kbd>C</kbd> 停止服务。
 
-#### 两种启动器的共享配置
+### 使用提示
 
-如果 `~/.config/PyOmniToolbox/` 不存在，而 `~/.config/PersonalScripts/` 存在，任一启动器都会将整个旧目录复制到新位置，并在控制台显示两个路径。旧目录保持原样。新目录一旦存在，即使为空，也不会再从旧目录补充文件。
-
-两个启动器从 [launcher-config.yaml](./launcher-config.yaml) 读取工具目录、平台过滤规则及 GUI、提权标记。个人覆盖项写入 `~/.config/PyOmniToolbox/launcher-config.patch.yaml`。其中 `category-aliases` 可让一个工具同时出现在 GUI 的其他已有目录分类下。
-
-`tools/private/` 用于存放不便开源的私人工具。它是独立的闭源仓库，主仓库和发布包都不包含此目录。没有该目录也可以正常使用启动器。私人工具的说明和依赖见该目录内的 `README.md` 和 `requirements.txt`。
-
-如果存在 `tools/private/launcher-config-private.yaml`，两个启动器会先合并其中的 `ignore-list`、`gui-tools-list`、`elevation-needed-list`、`extra-env-paths`、`category-aliases` 和 `keep-terminal-after-exit`，最后应用个人覆盖项。私有配置中的列表追加到主配置，脚本路径仍相对 `tools/`，以 `private/` 开头。`extra-env-paths` 中的相对路径以项目根目录为准。
-
-从 GUI 启动 `keep-terminal-after-exit` 列出的命令行工具时，终端会保留最终输出，直到按下回车。清单使用相对于脚本根目录的路径，例如 `filesystem/disk-inventory.py`。
-
-在 `~/.config/PyOmniToolbox/launcher.yaml` 的 `additional-paths` 列表中可以添加自己的脚本目录，相对路径以项目根目录为准。附加目录显示为 **Additional [N]**。测试分组默认关闭，在个人覆盖配置中将 `launcher.test.enabled` 设为 `true` 即可显示 **Test**。
-
-### 其他特性
-
-- **交互输入相关：**
-
-  - 多行输入使用 EOF 终止（Windows：`Ctrl+Z`、`Enter`；Linux/macOS：`Ctrl+D`）
-  - **路径输入支持环境变量展开**（Linux/macOS：`$VAR`/`${VAR}`；Windows：`%VAR%`）
-    （仅展开已定义的变量，未定义的变量保留原文）
-
-  - 多路径输入提示支持通配符（`*`/`?`/`[abc]`）批量匹配文件；
-    未匹配到文件的模式按原样字面路径处理
-  
-- **程序配置管理：**
-  
-  本项目中部分脚本需要保存/读取配置，配置路径在 `~/.config/PyOmniToolbox/` 中，格式均为 `*.yaml`。
-  
-  特别提示：Linux/macOS 中，如果在用户自己账户下，以 sudo 方式提权启动本项目的工具，其配置文件仍然会位于用户自己 HOME 路径下的 `~/.config/PyOmniToolbox/` 中；仅以 root 登录时才会使用 `/root/.config/PyOmniToolbox`。
-
----
+- 不清楚某个工具的用途时，可先用 `工具名 --help` 查看用法，也可以请 AI 助手结合脚本说明和代码解释具体操作。
+- 安装依赖后仍提示缺少 Python 库时，可运行 `.\pyomni.ps1 --env-info --list`（Windows）或 `./pyomni.sh --env-info --list`（macOS / Linux），检查启动器实际使用的 Python 环境。
+- 输入多行文字后，在 Windows 上按 <kbd>Ctrl</kbd>+<kbd>Z</kbd> 再按 <kbd>Enter</kbd>，在 macOS 和 Linux 上按 <kbd>Ctrl</kbd>+<kbd>D</kbd> 结束输入。
+- 输入路径时可使用环境变量，如 Windows 的 `%USERPROFILE%` 或 macOS 和 Linux 的 `$HOME`。支持多路径的提示框还可使用 `*.pdf` 等通配符。
+- 个人设置保存在 `~/.config/PyOmniToolbox/`。要在启动器中加入自己的脚本目录，请把目录路径添加到该目录下 `launcher.yaml` 的 `additional-paths` 列表中。
 
 ## 脚本列表
 
+在命令行启动器中输入第一列的工具名即可运行。第二列中标有 **(GUI)** 的工具会打开图形界面。使用便携版或已按 `requirements.txt` 安装依赖时，通常无需再单独安装表中的 Python 库。外部程序的安装方法见[安装依赖工具与设置 PATH](#安装依赖工具与设置-path)。
+
 ### PDF 工具
 
-这些工具共用打开密码的询问流程，输出均移除密码、编辑权限限制和 PDF/A 标识，另存新 PDF 并保留源文件。
+编辑 PDF 时请先输入文件的打开密码（如有）。多数工具会保留原件并另存新文件。若需保留加密、权限限制或 PDF/A 标识，请检查输出文件的设置。
 
-| 脚本                                                         | 描述                                                         | 依赖                                                         |
-| ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| [`tools/document-processing/ghostscript-pdf-compressor.py`](tools/document-processing/ghostscript-pdf-compressor.py) | 基于 Ghostscript 的 **PDF 压缩器**：<br />支持 Ebook（标准）和 Custom（自定义 DPI/质量）模式，可处理带打开密码的文件。 | `ghostscript`<br />**Python 库**：`PyMuPDF`                  |
-| [`tools/document-processing/pdf-compressor.py`](tools/document-processing/pdf-compressor.py) | **(GUI) PDF 批量压缩器**<br />按目标 DPI 缩小扫描图和照片，黑白二值图保持 1 位，保留文字和矢量图形。可分别限制灰度图和彩色图的位深，选择是否抖动或将照片转为灰度。 | **Python 库**：`PySide6`、`PyMuPDF`、`Pillow`、`numpy`、`pypdf`、`PyYAML`<br />可选 `libtiff`、`OpenJPEG`、`jbig2enc` |
-| [`tools/document-processing/pdf-font-replacer.py`](tools/document-processing/pdf-font-replacer.py) | **(GUI) PDF 字体与文字颜色替换工具**：<br />可在不改变文字排版、行距的前提下一键替换文本的颜色和字体。 | **Python 库**：`PySide6`、`PyMuPDF`、`fonttools`、`tqdm`     |
-| [`tools/document-processing/image-to-text-and-formula.py`](tools/document-processing/image-to-text-and-formula.py) | **(GUI) 图片文字与公式识别工具（OCR）**：<br />支持本地图片与剪贴板图片的单张或批量识别，可离线识别文字或单个公式，也可通过视觉 API 将图文混排截图转为 Markdown 或 LaTeX，分别保留文本和公式的对话上下文。 | **Python 库**：`PySide6`、`Pillow`、`PyMuPDF`、`rapidocr`、`onnxruntime`、`numpy`、`opencv-python`、`litellm`、`openai`、`httpx`、`truststore`、`markdown-it-py`<br />**可选 Python 库**：`paddlepaddle`（CPU 版）和 `tokenizers`（离线 LaTeX 识别）<br />**可选组件**：`LaTeX_OCR_rec` 模型（离线 LaTeX 识别），Qt WebEngine 和本地 MathJax 2 资源（预览） |
-| [`tools/document-processing/pdf-ocr.py`](tools/document-processing/pdf-ocr.py) | **(GUI) 扫描版 PDF 本地 OCR 工具**，可添加紧凑的文字层，支持搜索、整段选择和整页复制。可清除旧 OCR，支持自动纠偏和逐页手动调整角度。 | **Python 库**：`PySide6`、`PyMuPDF`、`pypdf`、`Pillow`、`fonttools`、`rapidocr>=3.10,<4`、`onnxruntime`、`numpy`、OpenCV；扩展语言需下载模型。 |
-| [`tools/document-processing/pdf-binarizer.py`](tools/document-processing/pdf-binarizer.py) | **(GUI) 扫描版 PDF 二值化与极限压缩工具**<br />对扫描件进行二值化，或单独降低已有黑白图像的分辨率并重新压缩，保留纠偏效果和可搜索的 OCR 文字层。跨页扫描图可复用，单次使用的图像可裁去页外部分，插图、带底色的文字和矢量元素可分别处理。 | **Python 库**：`PySide6`、`PyMuPDF`、`pypdf`、`Pillow`、`numpy`、`opencv-python`、`tqdm`、`PyYAML`、`cryptography`<br />可选 `libtiff`（Group 4）、`jbig2enc`（无损 JBIG2） |
-| [`tools/document-processing/pdf-rasterizer.py`](tools/document-processing/pdf-rasterizer.py) | **(GUI) PDF 页面栅格化工具**<br />将带有复杂文字、矢量图形和图片的 PDF 页面合成为每页一张位图的格式。 | **Python 库**：`PySide6`、`PyMuPDF`、`Pillow`（可选 libtiff 支持 Group 4）、`PyYAML` |
-| [`tools/document-processing/pdf-decryptor.py`](tools/document-processing/pdf-decryptor.py) | **(GUI) PDF 批量解密工具**<br />对 PDF 文件移除加密、编辑权限限制及 PDF/A 标识。 | **Python 库**：`PyMuPDF`、`PySide6`、`PyYAML`                |
-| [`tools/document-processing/pdf-metadata-editor.py`](tools/document-processing/pdf-metadata-editor.py) | **(GUI) PDF 文档属性、自定义字段和 XMP 元数据编辑工具**：<br />另存时可设置 PDF/A 标识、权限限制或打开密码。 | **Python 库**：`PySide6`、`PyMuPDF`、`PyYAML`                |
-| [`tools/document-processing/pdf-bookmark-editor.py`](tools/document-processing/pdf-bookmark-editor.py) | **(GUI) 扫描版 PDF 目录识别、书签编辑、页码标签编辑工具**：<br />框选目录图片后通过云端或本地视觉模型逐页识别，并将识别到的目录打入到 PDF 文件中。支持**页码标签**与书签树编辑。 | **Python 库**：`PySide6`、`PyMuPDF`、`PyYAML`                |
-| [`tools/document-processing/pdf-page-splitter.py`](tools/document-processing/pdf-page-splitter.py) | **(GUI) 扫描版 PDF 页面裁剪工具**：<br />用于对双页扫描版 PDF 进行裁剪。 | **Python 库**：`PySide6`、`PyMuPDF`、`tqdm`                  |
-| [`tools/document-processing/document-screenshot.py`](tools/document-processing/document-screenshot.py) | **(GUI) 文档自动翻页截图工具**：<br />自动翻页并保存指定屏幕区域的截图。<br />不建议用来进行绕过版权保护的行为，否则本项目概不负责由此产生的纠纷。 | **Windows/macOS/Linux X11**；不支持 Wayland<br />macOS：辅助功能、输入监控和屏幕录制权限<br />**Python 库**：`mss`、`pynput`、`Pillow` |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`ghostscript-pdf-compressor`](tools/document-processing/ghostscript-pdf-compressor.py) | **Ghostscript PDF 压缩器**<br />用 Ghostscript 减小 PDF 文件体积，支持 Ebook 预设和自定义图片分辨率、压缩质量。 | **Python 库**: `PyMuPDF`<br />**依赖工具**: `ghostscript` |
+| [`pdf-compressor`](tools/document-processing/pdf-compressor.py) | **(GUI) PDF 批量压缩器**（与上一个工具功能相似，两者相互独立）<br />按目标 DPI 降低位图分辨率，并压缩非图像资源，尽可能减小 PDF 体积。可分别限制灰度图和彩色图的位深，选择降低位深时是否使用抖动，也可将照片转为灰度。文字和矢量图形保持原样。 | **Python 库**: `PySide6`、`PyMuPDF>=1.28`、`Pillow`、`numpy`、`pypdf>=6`、`PyYAML`<br />**依赖工具**: `libtiff`、`OpenJPEG`、`jbig2enc`（可选） |
+| [`pdf-font-replacer`](tools/document-processing/pdf-font-replacer.py) | **(GUI) PDF 字体与文字颜色替换工具**<br />可在不改变文字排版、行距的前提下一键替换文本的颜色和字体。 | **Python 库**: `PySide6`、`PyMuPDF>=1.28`、`fonttools`、`tqdm`、`PyYAML`、`cryptography` |
+| [`image-to-text-and-formula`](tools/document-processing/image-to-text-and-formula.py) | **(GUI) 图片文字与公式识别工具（OCR）**<br />1. 使用本地 OCR 引擎进行**文字识别**，可提取本地图片或剪贴板图片中的文字。<br /><br />2. 通过视觉大模型 API（如 `deepseek-flash`）识别**公式和复杂排版的文本**。可**将截图中的公式转换为 LaTeX 表达式**，也可将图文混排截图转为 Markdown 或 LaTeX，尽量保留原有排版和公式。 | **Python 库**: `PySide6`、`Pillow`、`PyMuPDF`、`rapidocr`、`onnxruntime`、`numpy`、`opencv-python`、`litellm`、`openai`、`httpx`、`truststore`、`markdown-it-py`。离线公式识别另需 `paddlepaddle`（CPU 版）和 `tokenizers`<br />**依赖工具**: 离线公式识别需 `LaTeX_OCR_rec` 模型，公式预览需 Qt WebEngine 和 MathJax 2，视觉识别需本地或云端视觉模型 |
+| [`pdf-ocr`](tools/document-processing/pdf-ocr.py) | **(GUI) 扫描版 PDF 本地 OCR 工具 + 页面倾斜纠偏工具**<br />1. 可为扫描版 PDF 划分段落、识别文字后添加隐藏文字层。可清除已有的 OCR 文字层。<br />2. 支持在文字识别过程中进行**页面倾斜纠偏**，或逐页手动调整角度。 | **Python 库**: `PySide6`、`PyMuPDF>=1.28`、`fonttools`、`rapidocr>=3.10,<4`、`onnxruntime`、`opencv-python`、`numpy`、`Pillow`、`pypdf>=6`、`PyYAML`、`httpx`、`cryptography` |
+| [`pdf-binarizer`](tools/document-processing/pdf-binarizer.py) | **(GUI) 扫描版 PDF 二值化与极限压缩工具**<br />1. 对 PDF 中的图像进行**二值化处理**，实现**扫描版 PDF 的极限压缩**。可调整 DPI 并进行**锐化处理**，**改善扫描件的清晰度**。<br />2. 可**自动框出识别到的插图和彩色文字**，由用户指定各区域的处理方式。可保留灰度或颜色，**避免二值化后插图或彩色文字难以辨认**。<br />3. 可单独选择是否将矢量图形转为黑白。 | **Python 库**: `PySide6`、`PyMuPDF>=1.28`、`pypdf>=6`、`Pillow`、`numpy`、`opencv-python`、`tqdm`、`PyYAML`、`cryptography`<br />**依赖工具**: 可选 `libtiff`（Group 4）、`jbig2enc`（无损 JBIG2） |
+| [`pdf-rasterizer`](tools/document-processing/pdf-rasterizer.py) | **(GUI) PDF 页面栅格化工具**<br />将带有复杂文字、矢量图形和图片的 PDF 页面合成为每页一张位图的格式。 | **Python 库**: `PySide6`、`PyMuPDF>=1.28`、`Pillow`、`PyYAML`<br />**依赖工具**: `libtiff`（可选，用于 Group 4 压缩） |
+| [`pdf-decryptor`](tools/document-processing/pdf-decryptor.py) | **(GUI) PDF 批量解密工具**<br />对 PDF 文件批量移除加密、编辑权限限制及 PDF/A 标识。 | **Python 库**: `PyMuPDF`，图形界面另需 `PySide6`、`PyYAML` |
+| [`pdf-metadata-editor`](tools/document-processing/pdf-metadata-editor.py) | **(GUI) PDF 元数据编辑器**<br />1. 查看和修改 PDF 的标题、作者、自定义字段和 XMP 元数据。<br />2. 另存新文件时，可设置打开密码、编辑权限限制或 PDF/A 标识。 | **Python 库**: `PySide6`、`PyMuPDF>=1.28`、`PyYAML` |
+| [`pdf-bookmark-editor`](tools/document-processing/pdf-bookmark-editor.py) | **(GUI) PDF 书签与页码标签编辑器**<br />1. 如果扫描版 PDF 没有书签，可选定目录所在的页面范围，通过视觉大模型（如 `deepseek-flash`）**逐页识别目录页中的章节、标题和页码，并生成多级书签**。<br />2. 可编辑已有**书签**。<br />3. 可编辑**页码标签**，让阅读器显示的页码与书中的页码一致。 | **Python 库**: `PySide6`、`PyMuPDF`、`PyYAML`、`cryptography`、`litellm`、`openai`、`httpx`、`truststore`<br />**依赖工具**: 目录识别需本地或云端视觉模型 |
+| [`pdf-page-splitter`](tools/document-processing/pdf-page-splitter.py) | **(GUI) 扫描版 PDF 双页拆分工具**<br />将书籍中左右两页扫在一起的 PDF 拆成独立的单页，方便逐页阅读。 | **Python 库**: `PySide6`、`PyMuPDF`、`tqdm`、`PyYAML`、`cryptography` |
+| [`document-screenshot`](tools/document-processing/document-screenshot.py) | **文档自动翻页截图工具**<br />在文档阅读器中选定屏幕区域后，自动翻页并逐页保存该区域的截图。适合批量截取每页相同位置的内容。 | **Linux 仅支持 X11，不支持 Wayland**<br />**Python 库**: `mss`、`pynput`、`Pillow`<br />**macOS 授权**: 翻页需辅助功能，监听快捷键需输入监控，截图需屏幕录制 |
 
 ### 视频下载
 
-| 脚本 | 描述 | 依赖 |
-|------|------|------|
-| [`tools/download/bbdown-bilibili-downloader.py`](tools/download/bbdown-bilibili-downloader.py) | **基于 BBDown 的 B 站视频下载器**：<br />（画质/仅音频/字幕/弹幕/多 API）<br />注：BBDown 已停止更新，后续会改用 yt-dlp 完成 B 站的下载 | `BBDown`、`ffmpeg`、`aria2`（可选） |
-| [`tools/download/yt-dlp-video-downloader.py`](tools/download/yt-dlp-video-downloader.py)       | **基于 yt-dlp 的视频下载工具**：<br />（画质/音频/字幕/Cookies/播放列表） | `yt-dlp`、`ffmpeg`、`deno`（可选） |
-| [`tools/download/yt-dlp-m3u8-downloader.py`](tools/download/yt-dlp-m3u8-downloader.py) | **基于 yt-dlp 的 m3u8/HLS 流媒体下载器**                     | `yt-dlp`、`ffmpeg`                  |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`bbdown-bilibili-downloader`](tools/download/bbdown-bilibili-downloader.py) | **基于 BBDown 的 B 站视频下载器**<br />下载哔哩哔哩视频，支持分 P 下载，可选择画质和下载接口，也可只下载音频，或一并保存字幕和弹幕。 | **依赖工具**: `BBDown`、`ffmpeg`，可选 `aria2` |
+| [`yt-dlp-video-downloader`](tools/download/yt-dlp-video-downloader.py) | **基于 yt-dlp 的网页视频下载器**<br />通过网页链接下载单个视频或整个播放列表，可选择画质、提取音频和下载字幕。需要登录的网站可使用浏览器的 Cookie。 | **依赖工具**: `yt-dlp`、`ffmpeg`，部分网站还需 `deno` |
+| [`yt-dlp-m3u8-downloader`](tools/download/yt-dlp-m3u8-downloader.py) | **基于 yt-dlp 的 m3u8 流媒体下载器**<br />输入一个或多个 m3u8 播放列表地址，将 HLS 流媒体下载为本地视频文件。支持自定义请求头和文件名。 | **依赖工具**: `yt-dlp`、`ffmpeg` |
 
 ### 多媒体
 
-| 脚本 | 描述 | 依赖 |
-|------|------|------|
-| [`tools/multimedia/ffmpeg-video-trimmer.py`](tools/multimedia/ffmpeg-video-trimmer.py) | **基于 FFmpeg 的视频裁剪工具**：<br />注意：并非画面裁剪，而是**按时间裁剪** | `ffmpeg`                                |
-| [`tools/multimedia/audio-recorder.py`](tools/multimedia/audio-recorder.py) | **(GUI) 麦克风录制/系统声音内录工具：**<br />将麦克风或立体声系统音频直接录制为 WAV/MP3。支持先在内存中录制、试听后再保存。 | **Python 库**：`PySide6 ≥ 6.8`、`NumPy`、`PyAudioWPatch`（Windows）、`pyobjc-framework-Cocoa`（macOS）<br />支持 `fd` 的 FFmpeg（MP3 需 `libmp3lame`）。<br />系统内录在 Linux 需兼容 PulseAudio 的 `pactl` 和 `parec`，macOS 需 13 或以上版本及 Swift。 |
-| [`tools/multimedia/image-cropper.py`](tools/multimedia/image-cropper.py) | **基于 OpenCV 的批量图片裁剪工具**：<br />按画面 ROI 区域裁剪 | **Python 库**：`opencv-python`、`numpy` |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`ffmpeg-video-trimmer`](tools/multimedia/ffmpeg-video-trimmer.py) | **基于 FFmpeg 的视频剪辑工具**<br />按起止时间从视频中截取片段，并另存为新的视频文件。可去掉片头、片尾或只保留中间一段。不会裁剪画面范围。 | **依赖工具**: `ffmpeg` |
+| [`audio-recorder`](tools/multimedia/audio-recorder.py) | **(GUI) 麦克风录音与系统声音内录工具**<br />录制**来自麦克风的声音**或**电脑正在播放的声音**，可选择采样率、声道、编码质量、文件格式、保存方式。 | **macOS 系统内录需 macOS 13 或更高版本**<br />**Python 库**: `PySide6>=6.8`、`numpy`、`PyAudioWPatch`（Windows）、`pyobjc-framework-Cocoa`（macOS）<br />**依赖工具**: 支持 `fd` 的 `ffmpeg`（MP3 需 `libmp3lame`）。系统内录在 macOS 下需 `Swift`，在 Linux 下需兼容 PulseAudio 的 `pactl` 和 `parec`。Linux 下定位已保存的文件需 `dbus-send` 和支持 FileManager1 的桌面环境<br />**macOS 授权**: 录制麦克风输入需麦克风权限，系统内录需屏幕录制权限 |
+| [`image-cropper`](tools/multimedia/image-cropper.py) | **基于 OpenCV 的图片批量裁剪工具**<br />指定裁剪区域后，就能从目录中的每张图片截取同一位置、相同大小的内容，来批量截取固定区域。 | **Python 库**: `opencv-python`、`numpy` |
 
-### 文件系统/磁盘挂载
+### 文件系统与磁盘
 
-| 脚本 | 描述 | 依赖 |
-|------|------|------|
-| [`tools/filesystem/disk-inventory.py`](tools/filesystem/disk-inventory.py) | **磁盘与分区信息查看工具**：以设备树显示挂载点、盘符、卷标、容量和完整 ID，方便在终端中选取复制。 | Windows：`pwsh` 7；Linux：`lsblk`；macOS：`diskutil` |
-| [`tools/filesystem/path-in-use.py`](tools/filesystem/path-in-use.py) | **文件/目录占用查询工具**：列出占用某文件/目录的进程的 PID、可执行文件路径。支持递归检查目录（含盘符/挂载点）。 | `psutil`；<br />**需要提权** |
-| [`tools/filesystem/openssl-file-hasher.py`](tools/filesystem/openssl-file-hasher.py) | 基于 OpenSSL 的**文件哈希值计算工具**：<br />支持批量处理文件，并支持 `md5`、`sha256` 等 OpenSSL 提供的常见算法。 | `openssl` |
-| [`tools/filesystem/filename-shortener.py`](tools/filesystem/filename-shortener.py) | **长文件名自动截断工具**：<br />按 UTF-8 编码统计字节长度，自动截断超过指定字节数（默认 143，适配群晖的加密文件夹限制）的文件名。<br />截断时**保留扩展名**，若发生重名则在扩展名前自动加 `_1`、`_2` 等后缀 |  |
-| [`tools/filesystem/file-timestamp-editor.py`](tools/filesystem/file-timestamp-editor.py)        | **文件/文件夹时间戳修改工具**：<br />可修改创建/修改/访问时间，支持加入随机抖动，支持备份/还原指定文件夹下所有文件/文件夹的时间 |  |
-| [`tools/windows/file-permission-repair.py`](tools/windows/file-permission-repair.py) | **仅 Windows，文件/文件夹权限修复工具**<br />如当前用户在**未提权状态**下缺少对指定路径的修改/访问权限时，本工具可尝试为本用户获取，也可授权给 Everyone，使其能在本用户未提权状态下能够修改/访问。支持通配符和权限变更预览，可只处理目录本身、向内一层或递归处理。 | **仅 Windows**<br/>**Python 库**：`pywin32`<br />**需要提权** |
-| [`tools/macos/ntfs-3g-mount-manager.py`](tools/macos/ntfs-3g-mount-manager.py)                | **仅 macOS**，**基于 ntfs-3g-mac 的 NTFS 分区可写挂载工具**：<br />支持自动扫描 NTFS 分区，并支持卸载/弹出分区 | **仅 macOS**<br />**需要提权**<br />需在安全模式下允许来自认可开发者的内核扩展，并安装内核扩展 `macFUSE` 和挂载工具 `ntfs-3g-mac` |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`disk-inventory`](tools/filesystem/disk-inventory.py) | **磁盘与分区信息查看工具**<br />以树状结构显示磁盘、分区、挂载点、盘符、卷标和容量，方便查看磁盘与分区的对应关系，并复制相关 ID。 | **依赖工具**: Windows 需 PowerShell 7，Linux 需 `lsblk`，macOS 需 `diskutil` |
+| [`path-in-use`](tools/filesystem/path-in-use.py) | **文件和目录占用查询工具**<br />当文件无法删除、重命名或移动时，查找正在使用它的进程，列出该进程的 ID 和程序路径。可递归检查整个目录、盘符或挂载点。 | **Python 库**: `psutil`<br />**依赖工具**: Linux 和 macOS 需 `lsof` 和 `sudo`<br />**需要提权** |
+| [`openssl-file-hasher`](tools/filesystem/openssl-file-hasher.py) | **基于 OpenSSL 的文件哈希值计算器**<br />批量计算多个文件的 `MD5`、`SHA-256` 等哈希值，方便核对下载文件的完整性或比较文件内容。 | **依赖工具**: `openssl` |
+| [`filename-shortener`](tools/filesystem/filename-shortener.py) | **长文件名批量截断工具**<br />可自行指定文件名的字节数上限，批量截断过长的文件名（默认按 UTF-8 编码计算）。为适配群晖加密共享文件夹，默认将上限设为 143 字节。截断时保留扩展名，重名时自动在扩展名前添加 `_1`、`_2` 等后缀。 | — |
+| [`file-timestamp-editor`](tools/filesystem/file-timestamp-editor.py) | **文件和文件夹时间戳批量编辑器**<br />1. 批量调整文件和文件夹的修改时间和访问时间，也可为每个文件设置随机时间偏移。在 Windows 中还可调整创建时间。<br />2. 备份和还原指定目录下所有文件和文件夹的时间戳。 | **仅 Windows 支持修改创建时间** |
+| [`file-permission-repair`](tools/windows/file-permission-repair.py) | **文件和目录权限修复工具**<br />在 Windows 中，当普通用户无法读写文件或目录时，可为当前用户或所有用户（Everyone）补齐「修改」权限，包括读取、写入、执行和删除。支持通配符和变更预览，可只处理目录本身、向内一层或递归处理所有子目录。 | **仅 Windows**<br />**Python 库**: `pywin32`<br />**需要提权** |
+| [`ntfs-3g-mount-manager`](tools/macos/ntfs-3g-mount-manager.py) | **NTFS 磁盘分区挂载工具**<br />在 macOS 中，基于 ntfs-3g-mac，**查找并以可写方式挂载 NTFS 磁盘分区**。 | **仅 macOS**<br />**依赖工具**: 读写挂载需 `macFUSE` 和 `ntfs-3g`（Homebrew 包名为 `ntfs-3g-mac`）<br />**需要提权** |
 
-### 文件系统/符号链接工具
+### 符号链接与硬链接
 
-| 脚本                                        | 描述                                                         | 依赖           |
-| ------------------------------------------- | ------------------------------------------------------------ | -------------- |
-| [`tools/filesystem/link-creator.py`](tools/filesystem/link-creator.py)          | **符号链接/硬链接创建工具**：<br />将输入的路径指向的文件/文件夹，批量在指定目录下创建链接。支持相对路径、镜像模式、冲突处理。（Windows 下还支持生成目录软链接 SYMLINKD 和 JUNCTION） | **需要提权** |
-| [`tools/filesystem/link-scanner.py`](tools/filesystem/link-scanner.py)          | **递归检测并打印目录中所有符号链接、硬链接的工具**<br />可自动检测目标已不存在的错误链接（死链），或循环回指的链接，并提供自动修复或删除功能；<br />Windows 下还会打印目录软链接 SYMLINKD 和 JUNCTION，还可将错误指向目录的文件软链接修复回 SYMLINKD。<br /> |                |
-| [`tools/windows/directory-symlink-repair.py`](tools/windows/directory-symlink-repair.py) | **仅 Windows**，将指向目录的文件软链接（SYMLINK）**修复**为正确的**目录软链接**（SYMLINKD）：<br />用于修复某些文件同步工具错误地按照 Linux 上的方法，不区分文件软链接和目录软链接，将目录软链接错误地弄成文件软链接，导致无法访问的问题。 | 仅 **Windows** |
-| [`tools/filesystem/link-utils-gui.py`](tools/filesystem/link-utils-gui.py) | **(GUI)：符号链接实用工具**：（以上三个工具的 GUI 集成）<br />功能：1. 批量创建链接到指定目录下；2. 查找已失效或循环回指的链接（死链）；3. 更改失效链接的链接目标，在 Windows 中修复错误地指向文件的文件夹软链接。 | **Python 库**：`PySide6`<br />Windows 下，软件本题无需提权，但创建/扫描链接时需要提权。 |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`link-creator`](tools/filesystem/link-creator.py) | **符号链接与硬链接创建工具**<br />在指定目录中批量创建指向文件或文件夹的链接，支持相对路径、镜像模式和重名处理。Windows 下还可创建目录符号链接（symlinkd）或目录联接（junction）。 | **需要提权** |
+| [`link-scanner`](tools/filesystem/link-scanner.py) | **符号链接与硬链接扫描工具**<br />1. 检查指定目录下的链接，找出死链和循环引用，可删除失效链接。<br />2. Windows 下可将指向目录的文件符号链接修复为目录符号链接（symlinkd），保留原目标。 | **Windows 下修复链接可能需要提权** |
+| [`directory-symlink-repair`](tools/windows/directory-symlink-repair.py) | **Windows 目录符号链接修复工具**<br />在 Windows 中，可将指向目录的文件符号链接修复为目录符号链接（symlinkd），保留原目标。 | **仅 Windows**<br />**修复链接可能需要提权** |
+| [`link-utils-gui`](tools/filesystem/link-utils-gui.py) | **(GUI) 图形化链接管理工具**（集成以上三个工具的功能）<br />1. 在指定目录下为导入的文件或目录批量创建符号链接，也可为文件创建硬链接。<br />2. 检查指定目录下的链接，找出死链和循环引用，可删除失效链接或为其重新指定目标。<br />3. Windows 下可修复符号链接类型与目标不符的问题，例如将指向目录的文件符号链接改为目录符号链接（symlinkd）。 | **Python 库**: `PySide6`<br />**依赖工具**: Linux 下在文件管理器中定位文件需 `dbus-send` 和支持 FileManager1 的桌面环境<br />**Windows 下部分文件操作可能需要提权** |
 
-### 文件系统/权限工具
+### 文件权限
 
-| 脚本                                    | 描述                                                         | 依赖                     |
-| --------------------------------------- | ------------------------------------------------------------ | ------------------------ |
-| [`tools/filesystem/executable-bit-setter.sh`](tools/filesystem/executable-bit-setter.sh) | **仅 Linux/macOS，批量给脚本文件添加可执行权限的工具**：<br />递归查找指定扩展名（默认 `.py`/`.sh`）的文件，并通过 `chmod +x` 添加可执行权限 | **Linux/macOS**<br />**需要提权** |
-| [`tools/filesystem/git-executable-bit-setter.ps1`](tools/filesystem/git-executable-bit-setter.ps1)       | **仅 Windows，给 Git 仓库中的脚本文件批量添加可执行权限的工具**：<br />将 Git 暂存区中的 `.py`/`.sh` 文件通过 `git update-index --chmod=+x` 标记为可执行，方便跨平台开发时 Windows 端提交的文件在 Linux/macOS 上克隆后自带 `+x` 权限 | **Windows**<br />`git` |
-| [`tools/macos/quarantine-remover.py`](tools/macos/quarantine-remover.py)      | **仅 macOS**，**文件 quarantine 和 provenance 属性批量移除工具**（基于 `xattr` 命令） | **仅 macOS**             |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`executable-bit-setter`](tools/filesystem/executable-bit-setter.sh) | **脚本可执行权限批量设置工具**<br />在 Linux 和 macOS 中，递归查找指定扩展名的脚本（默认 `.py` 和 `.sh`），批量添加可执行权限，方便在终端中直接运行。 | **仅 Linux / macOS**<br />**依赖工具**: `Bash`、`chmod`<br />**需要提权** |
+| [`git-executable-bit-setter`](tools/filesystem/git-executable-bit-setter.ps1) | **Git 脚本可执行位批量设置工具**<br />在 Windows 上将 Git 暂存区中的 `.py` 和 `.sh` 文件标记为可执行。提交后，Linux 和 macOS 用户拉取代码即可直接运行脚本，无需逐个执行 `chmod +x`。 | **仅 Windows**<br />**依赖工具**: `PowerShell`、`git` |
+| [`quarantine-remover`](tools/macos/quarantine-remover.py) | **文件隔离属性批量清理工具**<br />在 macOS 中，批量移除可信应用、安装包或压缩包上的 `quarantine` 和 `provenance` 属性，用于处理下载文件被隔离的问题。 | **仅 macOS**<br />**依赖工具**: `xattr`（系统自带） |
 
 ### 网络工具
 
-| 脚本 | 描述 | 依赖 |
-|------|------|------|
-| [`tools/network/tailscale-refresh-routes.py`](tools/network/tailscale-refresh-routes.py) | **Tailscale Subnet Route 功能快捷重启工具**：<br />通过切换 `--accept-routes` 开关重启 Tailscale 子网路由；<br />用于解决 macOS 中 Tailscale 开启 Subnet Route 后，设备回家再离家时该功能被自动关闭的问题 | `tailscale` |
-| [`tools/network/rclone-sync.py`](tools/network/rclone-sync.py) | **使用个人 YAML 配置的 rclone 任务手动运行器**：<br />通过可复用 profile 和按机器匹配的子任务，同步、复制、移动或比较多对目录/文件到云盘、U盘中。支持按卷标定位移动硬盘。 | `rclone`<br />**Python 库**：`PyYAML`<br />卷定位：Windows `pwsh` 7；Linux `lsblk`；macOS `diskutil` |
-| [`tools/network/network-info-uploader.py`](tools/network/network-info-uploader.py) | **本机网卡信息收集上传工具：**<br />收集本机网卡信息，尤其是本机 IP 地址（基于 `ipconfig`/`ip addr`），并上传至 S3 存储桶，方便远程访问。<br />连接设置和加密凭据来自用户 `config.yaml` 的 `upload-ipaddress` 节<br />（后续拟直接改造为 DDNS 动态域名设置工具） | **Python 库：**`boto3` |
-| [`tools/windows/firewall-app-blocker.py`](tools/windows/firewall-app-blocker.py) | **仅 Windows**，**为 `.exe`/`.com` 文件配置系统防火墙断网规则的工具：**<br />支持**递归查找某路径下所有 `.exe`/`.com` 文件**，支持增加断网规则、删除断网规则（恢复原状）。 | **仅 Windows**<br />**需要提权** |
-| [`tools/network/http-server.py`](tools/network/http-server.py) | **将本地文件夹（或含 `index.html` 的网页目录）映射为本地 HTTP 服务的工具**：<br />使用基于 Python 内置 `http.server` 的多线程服务，支持交互模式（目录/绑定地址/端口）或 CLI（`--dir`、`--bind`、`--port`） |                                       |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`tailscale-refresh-routes`](tools/network/tailscale-refresh-routes.py) | **Tailscale 子网路由恢复工具**<br />设备切换网络后，如果无法再通过 Tailscale 访问其他子网，可尝试关闭并重新启用子网路由接收功能。操作期间子网连接会短暂中断。 | **依赖工具**: `tailscale` |
+| [`rclone-sync`](tools/network/rclone-sync.py) | **rclone 交互式同步工具**<br />在本机、移动硬盘和云盘之间同步、复制、移动或比较多对文件和目录，支持双向同步和按卷标查找移动硬盘。可复用 [YAML 任务配置](tools/network/rclone-sync-schema-sample.yaml)，按不同电脑选择对应的子任务。 | **Python 库**: `PyYAML`，加密设置另需 `cryptography`<br />**依赖工具**: `rclone`。按卷标定位磁盘时，Windows 需 PowerShell 7，Linux 需 `lsblk`，macOS 需 `diskutil` |
+| [`network-info-uploader`](tools/network/network-info-uploader.py) | **本机网卡信息收集与上传工具**<br />将本机的 IP 地址和其他网卡信息上传至兼容 S3 的存储桶，方便远程查询这台电脑的网络地址。请在用户配置 `config.yaml` 的 `upload-ipaddress` 节中填写连接信息。 | **Python 库**: `boto3`、`PyYAML`、`cryptography`<br />**依赖工具**: 根据系统使用 `ipconfig`、`ip` 或 `ifconfig` |
+| [`firewall-app-blocker`](tools/windows/firewall-app-blocker.py) | **防火墙联网规则批量管理工具**<br />在 Windows 中，为指定程序添加断网规则，或递归查找目录及其子目录下的 `.exe` 和 `.com` 文件并批量阻止联网。可仅阻止出站连接、同时阻止入站和出站连接，或删除规则恢复联网。 | **仅 Windows**<br />**依赖工具**: PowerShell 和 `NetSecurity` 模块<br />**需要提权** |
+| [`http-server`](tools/network/http-server.py) | **本地 HTTP 文件与网页服务器**<br />将指定目录通过 HTTP 提供给浏览器访问，方便在局域网中共享文件或预览含 `index.html` 的网站。可指定监听地址和端口，仅供本机访问时使用 `--bind 127.0.0.1`。 | — |
+| [`network-repair`](tools/windows/network-repair.py) | **Windows 网络诊断与修复工具**<br />在 Windows 中，检查网络连接、续租 DHCP 地址、查看或重置 WinHTTP 代理，也可重置网络协议栈。重置网络可能影响静态 IP 和 DNS 设置，并需要重启电脑。 | **仅 Windows**<br />**依赖工具**: 网络诊断需 PowerShell 7<br />**需要提权** |
 
 ### 打开方式
 
-| 脚本                                | 描述                                                         | 依赖                                    |
-| ----------------------------------- | ------------------------------------------------------------ | --------------------------------------- |
-| [`tools/windows/file-association-manager.py`](tools/windows/file-association-manager.py) | **仅 Windows**，**为指定扩展名的文件在系统中注册指定 EXE 作为打开方式的工具**：<br />可用于给一些便携软件注册对指定扩展名的打开方式 | **仅 Windows**<br />**需要提权** |
-| [`tools/others/script-to-app.py`](tools/others/script-to-app.py) |**以「应用」的方式创建 Python 脚本的启动器**的工具：（不是打包！）<br />不会打包脚本，支持绑定 conda 环境。Windows 下输出 .cmd，macOS 应用可移动或重命名，Linux 可指定 MIME 类型或尝试通用文件模式。|**需要桌面环境**<br />Linux 需 Bash 和桌面终端（`desktop-file-utils` 可选）<br />**需要提权**|
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`file-association-manager`](tools/windows/file-association-manager.py) | **文件打开方式管理器**<br />在 Windows 中，按文件扩展名查看、添加或移除「打开方式」中的应用程序。便携软件没有自动注册文件关联时，可手动指定其可执行文件。 | **仅 Windows**<br />**需要提权** |
+| [`script-to-app`](tools/others/script-to-app.py) | **Python 脚本关联工具**<br />为现有脚本创建可选作「打开方式」的启动入口，Windows 下生成 `.cmd`，macOS 下生成 `.app`，Linux 下可指定 MIME 类型。可绑定指定的 Python 解释器或 Conda 环境，原脚本和运行环境仍需保留。 | **Linux 需 X11 或 Wayland 桌面**<br />**依赖工具**: 所选的 Python 环境。macOS 需 `osacompile` 和终端，Linux 需 `Bash` 和桌面终端，可选 `desktop-file-utils`<br />**需要提权** |
 
 ### 键盘与文本
 
-| 脚本                            | 描述                                                         | 依赖                                 |
-| ------------------------------- | ------------------------------------------------------------ | ------------------------------------ |
-| [`tools/input-and-text/auto-typer.py`](tools/input-and-text/auto-typer.py) | **(GUI) 自动打字工具**：将剪贴板或手动编辑的文本，通过模拟打字的方式逐字输入到前台窗口中<br />可向**不支持粘贴的网页版 VNC 会话**中，通过模拟按键事件的方式，快速实现类似粘贴文本的效果。<br />ASCII 字符通过模拟键盘按键事件发送，其他字符尝试通过系统 Unicode 事件发送。 | **仅 Windows/macOS**；<br />**Python 库**：`PySide6`。<br />macOS 中还需要 `pyobjc-framework-Cocoa`、`pyobjc-framework-Quartz` 和辅助功能权限。 <br />**仅 Windows 下需要提权** |
-| [`tools/input-and-text/screen-keyboard.py`](tools/input-and-text/screen-keyboard.py) | **(GUI) 屏幕键盘**<br />支持一次性修饰键、长按锁定和数字小键盘。<br />其中 Layer 模式会把 `CapsLock` 键改为针对 [custom-karabiner-config](https://github.com/BH2WFR/custom-karabiner-config) 和 [custom-autohotkey-config](https://github.com/BH2WFR/custom-autohotkey-config) 项目的特殊层功能键 | **仅 Windows/macOS**，<br />**Python 库**：`Tkinter`<br />macOS 中还需要 PyObjC Cocoa/Quartz 和辅助功能权限。Layer 模式下，Karabiner 还需启用 CGEventTap fallback。<br />**仅 Windows 下需要提权** |
-| [`tools/input-and-text/keyboard-hook-viewer.py`](tools/input-and-text/keyboard-hook-viewer.py) | **全局键盘鼠标钩子监控器**：<br />鼠标滚动事件可显示 delta 值；macOS 下可还显示触控板的按压力度、捏合缩放和旋转事件；Linux 下使用 X11 XRecord。<br />仅限键盘测试、特殊热键、自动化操作等正当用途，否则本项目不负任何任何因异常用途产生的后果。 | 仅 **Windows/macOS/Linux X11**；不支持 Wayland<br />macOS：`pyobjc-framework-Quartz` 和输入监控权限（发送输入事件还需辅助功能权限）。<br />Linux：`python-xlib`|
-| [`tools/input-and-text/text-path-processor.py`](tools/input-and-text/text-path-processor.py) | **(GUI) 文本与路径处理工具**：<br />**1.** 可从 Explorer、Finder 或 Linux 文件管理器复制或拖入文件和文件夹，提取完整路径并按行转换，支持处理路径中的环境变量，windows 中支持处理路径中的斜杠，支持转换为 MSYS 路径，支持加入/删除 `file://` 前缀。<br />**2.** 支持对从 PDF 复制的文本进行换行转空格、拆解连字等处理。<br />**3.** 支持对数字和字母转换为 Unicode 花体字，对文本调整空格和缩进，或进行全角/半角转换。 | **Python 库**：`PySide6`。<br />macOS 中可选 `pyobjc-framework-Cocoa` 以读取 Finder 原生文件名列表。 |
-| [`tools/input-and-text/unicode-inspector.py`](tools/input-and-text/unicode-inspector.py) | **(GUI) Unicode 文本查看器**：显示码点、UTF-8 字节、名称与分类，标注不可见字符，并提供文本统计与可复制报告。 | **Python 库**：`PySide6` |
-| [`tools/windows/keyboard-remapper.py`](tools/windows/keyboard-remapper.py) | **(GUI)** 仅 Windows，**基于注册表设置的键盘映射编辑工具：**<br />支持按键重映射或禁用，并支持可选备份及恢复映射。 | 仅 **Windows**<br />**Python 库**：`PySide6`<br />**需要提权**；保存后需重启 Windows 生效 |
-| [`tools/windows/locale-launcher.py`](tools/windows/locale-launcher.py) | **(GUI)** 仅 Windows，**为单个程序按指定地区、代码页（编码）**、界面语言、时区、启动路径和参数启动的工具：<br />用于启动老旧的按本地编码显示文本的外国游戏 | 仅 **Windows**<br />**Python 库**：`PySide6`<br />启动程序时可选 UAC 提权 |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`auto-typer`](tools/input-and-text/auto-typer.py) | **(GUI) 自动打字工具**<br />在 Windows 和 macOS 中，通过模拟按键将剪贴板或手动编辑的文本逐字输入当前窗口。适用于**不支持粘贴的网页版 VNC 会话**等只能通过键盘输入文字的场景。 | **仅 Windows / macOS**<br />**Python 库**: `PySide6`，macOS 另需 `pyobjc-framework-Cocoa` 和 `pyobjc-framework-Quartz`<br />**需要提权**（仅 Windows），**macOS 授权**: 辅助功能 |
+| [`screen-keyboard`](tools/input-and-text/screen-keyboard.py) | **(GUI) 屏幕键盘**<br />在 Windows 和 macOS 中，使用浮动键盘向当前窗口输入文字或组合键，支持长按连击、修饰键长按锁定<br />Layer 模式可将 `CapsLock` 用作 [custom-karabiner-config](https://github.com/BH2WFR/custom-karabiner-config) 或 [custom-autohotkey-config](https://github.com/BH2WFR/custom-autohotkey-config) 的层切换键。 | **仅 Windows / macOS**<br />**Python 库**: `PyYAML`、`Tkinter`（Windows）、`pyobjc-framework-Cocoa` 和 `pyobjc-framework-Quartz`（macOS）<br />**依赖工具**: 自定义层功能需 AutoHotkey 或 Karabiner-Elements<br />**需要提权**（仅 Windows），**macOS 授权**: 辅助功能 |
+| [`keyboard-hook-viewer`](tools/input-and-text/keyboard-hook-viewer.py) | **全局键盘和鼠标钩子测试器**<br />查看全局按键事件、键码、鼠标点击和滚轮滚动量，用于排查热键和输入问题。macOS 下还可查看触控板按压力度、捏合缩放和旋转手势。 | **Linux 仅支持 X11，不支持 Wayland**<br />**Python 库**: `pyobjc-framework-Quartz`（macOS）、`python-xlib`（Linux）<br />**依赖工具**: Linux 需 XRecord 扩展<br />**macOS 授权**: 监听键鼠需输入监控，发送输入事件另需辅助功能 |
+| [`text-path-processor`](tools/input-and-text/text-path-processor.py) | **(GUI) 文本与路径处理工具**<br />从文件管理器复制或拖入文件和文件夹，批量提取路径、展开环境变量、转换 Windows 和 MSYS 路径或增删 `file://` 前缀。还可修复从 PDF 复制文本时出现的断行和连字，调整空格与缩进，转换 Unicode 花体字和全半角字符。 | **Python 库**: `PySide6`，macOS 可选 `pyobjc-framework-Cocoa` 以读取访达原生文件名列表 |
+| [`unicode-inspector`](tools/input-and-text/unicode-inspector.py) | **(GUI) Unicode 字符查看器**<br />逐个查看字符的码点、UTF-8 字节、名称和分类，找出文本中难以察觉的空白或不可见字符。可统计文本并复制检查报告。 | **Python 库**: `PySide6` |
+| [`keyboard-remapper`](tools/windows/keyboard-remapper.py) | **(GUI) 键盘映射编辑器**<br />通过 Windows 注册表将一个按键映射为另一个按键，或禁用指定按键，支持备份和还原映射。保存后重启 Windows 生效。 | **仅 Windows**<br />**Python 库**: `PySide6`<br />**需要提权** |
+| [`locale-launcher`](tools/windows/locale-launcher.py) | **(GUI) 多语言程序启动器**<br />在 Windows 中，为单个程序指定地区、代码页（编码）、界面语言、时区、启动目录和参数。适合运行**使用本地编码的旧版外语软件和游戏，解决文字乱码问题**。 | **仅 Windows，区域设置仅适用于原生 x86 和 x64 程序**<br />**Python 库**: `PySide6` |
 
 ### 输入法工具
 
-| 脚本 | 描述 | 依赖 |
-| ---- | ---- | ---- |
-| [`tools/IME/rime-aux-code-generator.py`](tools/IME/rime-aux-code-generator.py) | 从 Rime 形码码表提取首码或首尾码，以形成辅码方案，支持单码处理规则与字表过滤。辅码使用 [https://github.com/HowcanoeWang/rime-lua-aux-code](https://github.com/HowcanoeWang/rime-lua-aux-code) 中提供的 Lua 脚本。 | **Python 库**：`PyYAML`、`tqdm` |
-| [`tools/IME/rime-userdict-to-dict.py`](tools/IME/rime-userdict-to-dict.py) | 将 Rime 用户词库的文本快照或导出文件转换为 `.dict.yaml`，排除已删除词条，支持按词频缩放。 | **Python 库**：`PyYAML`、`tqdm` |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`rime-aux-code-generator`](tools/IME/rime-aux-code-generator.py) | **Rime 辅码生成器**<br />从 Rime 形码码表中提取首码或首尾码，生成供 [Rime 辅码脚本](https://github.com/HowcanoeWang/rime-lua-aux-code) 使用的码表。支持设置单码处理规则和筛选字表。 | **Python 库**: `PyYAML`、`tqdm` |
+| [`rime-userdict-to-dict`](tools/IME/rime-userdict-to-dict.py) | **Rime 用户词库转换工具**<br />将 Rime 用户词库的文本快照或导出文件转换为 `.dict.yaml` 词典，方便复用积累的词条。转换时排除已删除词条，可按词频缩放权重。 | **Python 库**: `PyYAML`、`tqdm` |
 
 ### 显示器工具
 
-| 脚本                                   | 描述                                                         | 依赖                                                         |
-| -------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| [`tools/windows/display-info-viewer.py`](tools/windows/display-info-viewer.py) | **仅 Windows**，**屏幕分辨率/缩放率查看工具**：<br />用于 RDP 连接中，解决设置界面中看不到当前远程电脑的屏幕分辨率和缩放率的问题。 | **仅 Windows**                                               |
-| [`tools/macos/display-manager.py`](tools/macos/display-manager.py)       | **仅 Apple Silicon macOS，显示器管理工具：** — 旋转、分辨率、亮度（内建 + 外接显示器 DDC/CI）、色彩模式诊断、外接显示器强制 RGB 输出覆写。<br />**特色功能**：**MacBook 连接外接显示器时，可一键开关笔记本自带屏幕**（`--toggle-built-in`）。**支持旋转显示器方向、修改外接显示器亮度**。<br />已在 macos 26.x tahoe 中验证可以正常使用。因其会调用 macos 的**私有 API**，不保证在其他版本系统中的可用性。 | **仅 macOS**（Apple Silicon）<br />**可选 Python 库**：`pyobjc-framework-Cocoa` |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`display-info-viewer`](tools/windows/display-info-viewer.py) | **屏幕分辨率与缩放比例查看器**<br />在 Windows 中，查看每台显示器的分辨率和缩放比例。在远程桌面（RDP）会话中，如果 Windows 设置无法显示被控电脑的屏幕参数，可用此工具查询。 | **仅 Windows** |
+| [`display-manager`](tools/macos/display-manager.py) | **Mac 显示器管理工具**<br />在 macOS 中，可在 MacBook 连接外接显示器时**关闭或重新打开内置屏幕**。还可旋转画面、设置分辨率、调节内置和外接显示器亮度、诊断色彩模式或强制外接显示器使用 RGB 输出。 | **仅 macOS ARM64**，调节外接显示器亮度需显示器支持 DDC/CI<br />**Python 库**: `pyobjc-framework-Cocoa`（可选） |
 
 ### 隐私与清理
 
-| 脚本                                            | 描述                                                         | 依赖                                                         |
-| ----------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| [`tools/windows/recycle-bin-cleaner.py`](tools/windows/recycle-bin-cleaner.py)          | **仅 Windows**，**回收站强力清空工具**：<br />用于解决**回收站中存在 0 KB 文件/文件夹，但是无法清空**（清空后这些文件仍然存在于回收站中）的问题。<br />遇到符号链接，仅删除链接本身，不会遍历指向的目标。 | **仅 Windows**<br />**需要提权**                             |
-| [`tools/windows/event-log-cleaner.py`](tools/windows/event-log-cleaner.py)            | **仅 Windows**，**系统日志一键清空工具**<br />警告：删除后不可恢复。 | **仅 Windows**<br />**需要提权**                             |
-| [`tools/windows/privacy-cleaner.py`](tools/windows/privacy-cleaner.py)              | **仅 Windows**，**隐私痕迹清除工具**：<br />（资源管理器历史、事件日志、DNS 缓存、浏览器数据、凭据、临时文件等），支持逐项确认。<br />警告：**使用风险自负。** | **仅 Windows**<br />**需要提权**                             |
-| [`tools/macos/privacy-cleaner.py`](tools/macos/privacy-cleaner.py)                | 仅 macOS，**隐私痕迹清除工具**：<br />（最近项目、访达状态、Shell 历史、浏览器数据、缓存、日志等），支持逐项确认。<br />警告：**使用风险自负。** | **仅 macOS**<br />可选 `brew install trash`<br />**需要提权** |
-| [`tools/filesystem/os-junk-cleaner.py`](tools/filesystem/os-junk-cleaner.py)           | **系统生成垃圾文件递归删除工具**：<br />（`.DS_Store`、`__MACOSX__`、`Thumbs.db` 等） |                                                              |
-| [`tools/windows/android-rndis-record-cleaner.py`](tools/windows/android-rndis-record-cleaner.py) | 仅 Windows，**清理注册表中残留的 Android USB 网络共享/RNDIS 记录的工具**：<br />用于解决 Android 设备连接到电脑后，每次打开 USB 网络共享时，电脑中的**网络连接编号不断递增**的问题 | **仅 Windows**<br />**需要提权**                             |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`recycle-bin-cleaner`](tools/windows/recycle-bin-cleaner.py) | **回收站强制清空工具**<br />在 Windows 中，永久删除回收站中的所有内容，包括**正常清空回收站后仍然残留的 0 KB 文件和文件夹**，例如 OneDrive 留下的空目录。遇到符号链接时仅删除链接本身，保留链接指向的文件。 | **仅 Windows**<br />**需要提权** |
+| [`event-log-cleaner`](tools/windows/event-log-cleaner.py) | **Windows 事件日志一键清理工具**<br />批量清空系统中记录的 Windows 事件日志，省去在事件查看器中逐个清理的步骤。**清除后无法恢复。** | **仅 Windows**<br />**需要提权** |
+| [`windows/privacy-cleaner`](tools/windows/privacy-cleaner.py) | **Windows 隐私痕迹清理工具**<br />在 Windows 中，按类别清除资源管理器历史、事件日志、DNS 缓存、浏览器数据、保存的凭据和临时文件。删除凭据后，相关应用可能需要重新登录。 | **仅 Windows**<br />**需要提权** |
+| [`macos/privacy-cleaner`](tools/macos/privacy-cleaner.py) | **macOS 隐私痕迹清理工具**<br />在 macOS 中，按类别清理最近使用的项目、访达记录、Shell 命令历史、浏览器数据、缓存和日志。 | **仅 macOS**<br />**依赖工具**: `trash`（可选，可用 `brew install trash` 安装）<br />**需要提权**，**macOS 授权**: 清理 Safari 等受保护的数据可能需要完全磁盘访问权限 |
+| [`os-junk-cleaner`](tools/filesystem/os-junk-cleaner.py) | **系统杂项文件清理工具**<br />递归清理目录中的 `.DS_Store`、`__MACOSX__`、`Thumbs.db` 等文件或文件夹，适合在跨系统传输或打包前整理目录。 | — |
+| [`android-rndis-record-cleaner`](tools/windows/android-rndis-record-cleaner.py) | **Android USB 网络共享记录清理工具**<br />清理 Windows 注册表中残留的 Android USB 网络共享（RNDIS）记录，**解决 Android 手机每次开启 USB 网络共享时，网络连接编号不断递增的问题**。 | **仅 Windows**<br />**需要提权** |
 
 ### 系统工具
 
-| 脚本                                                         | 描述                                                         | 依赖                                                         |
-| ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| [`tools/windows/device-ejection-history.py`](tools/windows/device-ejection-history.py) | **设备弹出失败日志查看器**<br />查看 Windows 记录的进程、设备或文件系统，排查 U 盘无法安全弹出的原因。 | **仅 Windows**；<br />**需要提权**                           |
-| [`tools/windows/service-restarter.py`](tools/windows/service-restarter.py) | **仅 Windows**，**系统服务强制重启工具**：<br />支持等待/不等待两种模式；内置 `Windows Audio` 预设，**可用于临时修复 RDP 远程桌面会话中，无法重定向被控方电脑声音的问题** | **仅 Windows**<br />**需要提权**                             |
-| [`tools/others/power-status-viewer.py`](tools/others/power-status-viewer.py) | **充电器与电池信息查看器**：<br />**macOS 中，还能查看当前电脑的充电功率**。<br />macOS 使用 `ioreg`，Windows 使用 PowerShell CIM/WMI，Linux 使用 `/sys/class/power_supply`。部分字段可能因固件/驱动限制不可用。（**本脚本仅在 macOS 中有最佳体验**） | **macOS 中体验最佳**，也支持其他系统（数据不全）             |
-| [`tools/others/window-inspector.py`](tools/others/window-inspector.py) | **(GUI) 窗口信息查看器**：拖动圆饼或查看前台窗口即可找出弹窗广告所属的进程。<br />**可查看窗口和所在进程相关信息**。可在屏幕上标出窗口位置、查看控件，或强制结束无响应窗口的进程。<br />**Windows** 中，支持对目标窗口进行**置顶**、改变**透明度**、设置为**穿透模式**（描图使用）、或解除灰色按钮（仅限 Win32 原生界面） | **Windows/macOS**；<br />**Python 库**：`PySide6`、`psutil`。macOS 另需 PyObjC Cocoa、Quartz、ApplicationServices；操作窗口和读取控件需辅助功能权限。<br />**仅 Windows 下需要提权** |
-| [`tools/others/system-event-viewer.py`](tools/others/system-event-viewer.py) | **(GUI) 系统日志/事件查看器**：<br />（支持全平台）集中查看电源、登录、故障、系统活动，包括设备/网络变化、更新和资源/服务问题，含 SSH 和 Windows RDP/SMB 的连接和验证记录，和外设设备弹出受阻的相关记录。 | **macOS / Windows / 使用 systemd 的 Linux**；<br />**Python 库**：`PySide6` |
-| [`tools/others/disk-smart-info-viewer.py`](tools/others/disk-smart-info-viewer.py) | 基于 smartmontools 的**磁盘健康信息查看器**：<br />列出 SMART 磁盘并显示详细属性（写入量、通电时间、剩余寿命等） | `smartmontools`；<br />**需要提权**                          |
-| [`tools/macos/rdp-clipboard-image-repair.py`](tools/macos/rdp-clipboard-image-repair.py) | **RDP 剪贴板图像修复工具**<br />将 Windows App (RDP) 误标为 PNG 的 TIFF 图片转换为有效的 PNG，方便在 macOS 中粘贴。重复运行时保留已有 PNG 的原始数据和颜色。 | **仅 macOS**<br />系统内置 `osascript` 和 AppKit |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`device-ejection-history`](tools/windows/device-ejection-history.py) | **设备弹出失败日志查看器**<br />通过 Windows 日志，**排查 U 盘无法安全弹出的原因**。 | **仅 Windows**<br />**需要提权** |
+| [`service-restarter`](tools/windows/service-restarter.py) | **系统服务强制重启工具**<br />1. 在 Windows 中，强制重启指定的系统服务，可选择是否等待重启完成。<br />2. **远程桌面（RDP）会话中无法听到被控电脑的声音时，可尝试使用内置的 `Windows Audio` 预设恢复音频重定向**。 | **仅 Windows**<br />**依赖工具**: Windows PowerShell（系统自带）<br />**需要提权** |
+| [`power-status-viewer`](tools/others/power-status-viewer.py) | **充电器与电池信息查看器**<br />查看充电器连接状态、电池电量和供电信息，在 macOS 上还可以查看电脑当前的充电功率。部分读数取决于硬件和驱动支持。 | **依赖工具**: Windows 需 PowerShell，macOS 需 `ioreg`，Linux 需 `/sys/class/power_supply` |
+| [`window-inspector`](tools/others/window-inspector.py) | **(GUI) 窗口信息查看器**<br />1. 在 Windows 和 macOS 中，将界面左上角**定位圆饼**拖到其他窗口上，即可定位该窗口，**找出该窗口所属进程的相关信息**，还可以检查窗口中的控件、**缩小超出屏幕范围外的窗口**。<br />2. Windows 下可将窗口**置顶**、调节**透明度**、开启**鼠标穿透**方便描图，或**让原生 Win32 界面中变灰的按钮和菜单变得可用**。 | **仅 Windows / macOS**<br />**Python 库**: `PySide6`、`psutil`，macOS 另需 `pyobjc-framework-Cocoa`、`pyobjc-framework-Quartz` 和 `pyobjc-framework-ApplicationServices`<br />**需要提权**（仅 Windows），**macOS 授权**: 操作窗口和检查控件需辅助功能，查看文件信息需允许自动化控制访达 |
+| [`system-event-viewer`](tools/others/system-event-viewer.py) | **(GUI) 系统日志与事件查看器**<br />集中查看开关机、睡眠、登录、设备、网络、故障和更新记录。可查询 SSH、RDP、SMB 连接和身份验证记录，排查 U 盘弹出失败等问题，并导出查询结果。 | **Linux 需使用 systemd**。查看 Windows 安全和共享记录需有读取权限并事先启用相应审核<br />**Python 库**: `PySide6`<br />**依赖工具**: Windows 需 PowerShell，macOS 需 `log`、`pmset`、`last` 和 `sysctl`，Linux 需 `journalctl` |
+| [`disk-smart-info-viewer`](tools/others/disk-smart-info-viewer.py) | **基于 smartmontools 的磁盘健康信息查看器**<br />列出支持 SMART 的磁盘，查看累计写入量、通电时间、剩余寿命等健康指标，方便检查硬盘的使用和损耗情况。 | **依赖工具**: `smartmontools`<br />**需要提权** |
+| [`rdp-clipboard-image-repair`](tools/macos/rdp-clipboard-image-repair.py) | **RDP 剪贴板图像修复工具**<br />在 macOS 中，将 Windows App (RDP) 误标为 PNG 的 TIFF 图片转换为有效的 PNG，方便粘贴。重复运行时保留已有 PNG 的原始数据和颜色。 | **仅 macOS**<br />**依赖工具**: `osascript` 和 AppKit（系统自带） |
 
 ### 效率工具
 
-| 脚本                                                         | 描述                                                         | 依赖；                                                       |
-| ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| [`tools/others/screen-mask.py`](tools/others/screen-mask.py) | **(GUI) 屏幕遮挡块**可用置顶色块遮挡字幕，也可用中空边框框住正在阅读的段落。 | **Windows / macOS / Linux图形** <br />**Python 库**：`PySide6`，macOS 中另需 `pyobjc-framework-Cocoa`。 |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`screen-mask`](tools/others/screen-mask.py) | **(GUI) 屏幕遮挡块**<br />1. 用**色块**遮挡屏幕指定区域，可用于**遮挡视频字幕**<br />2. 用**中空边框**框住正在阅读的段落，以**增强阅读注意力** | **Linux 需 X11 或 Wayland 桌面**。X11 下透明效果需启用合成，Wayland 下定位和置顶取决于合成器<br />**Python 库**: `PySide6`，macOS 另需 `pyobjc-framework-Cocoa` |
 
 ### 软件启动
 
-| 脚本                        | 描述                                                         | 依赖         |
-| --------------------------- | ------------------------------------------------------------ | ------------ |
-| [`tools/macos/run-pdf2zh.sh`](tools/macos/run-pdf2zh.sh) | 仅 macOS，**启动 pdf2zh-next**（[PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next)） | **仅 macOS** |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`run-pdf2zh`](tools/macos/run-pdf2zh.sh) | **PDF 双语翻译启动器**<br />在 macOS 中，启动已安装的 [PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next) 翻译 PDF 并生成双语文档。不带参数运行时打开图形界面。 | **仅 macOS**<br />**依赖工具**: Bash 和 `pdf2zh` 或 `pdf2zh_next` |
 
 ### 预设命令
 
-| 脚本 | 描述 | 依赖 |
-|------|------|------|
-| [`tools/others/command-runner.py`](tools/others/command-runner.py) | **预设命令快捷执行工具**：<br />选择自己的配置文件，再通过菜单选择并执行保存的命令或脚本；[配置样例](tools/others/run-commands-schema-sample.yaml) 提供详细说明。 | **Python 库**：`PyYAML`；<br />预设命令所需的程序或解释器 |
-
-### 测试/辅助脚本
-
-| 脚本 | 描述 | 依赖 |
-|------|------|------|
-| [`test/link-fixture-generator.py`](test/link-fixture-generator.py) | 在指定目录重建包含有效链接、失效链接和循环链接的测试样例。Windows 样例还包含目录联接和链接类型错误。 | 文件系统须支持软链接和硬链接。Windows 需要 NTFS 和管理员权限。 |
-| [`test/print-argv.py`](test/print-argv.py)<br>[`test/print-argv.sh`](test/print-argv.sh)<br>[`test/print-argv.ps1`](test/print-argv.ps1) | **命令行参数打印工具**：<br />可打印出所有传入脚本的 argv 参数，用于判断脚本传入参数是否正确 |  |
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`command-runner`](tools/others/command-runner.py) | **预设命令快捷执行工具**<br />将常用命令或脚本保存为任务，在菜单中选择并运行，省去重复输入路径和参数的步骤。可参照[配置示例](tools/others/run-commands-schema-sample.yaml)编写 `run-commands.yaml`，为各任务指定运行环境、工作目录和参数。 | **Python 库**: `PyYAML`，加密设置另需 `cryptography`<br />**依赖工具**: 预设命令所需的程序或解释器 |

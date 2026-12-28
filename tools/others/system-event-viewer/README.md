@@ -20,11 +20,6 @@ Run `../system-event-viewer.py`; this directory is a private package loaded as
 | `ui.py` | Lazy Qt loading, query worker, adaptive event filters and XML/JSON structured view |
 | `app.py` | Desktop/platform checks and application startup |
 
-The entry owns CLI help. Preserve the `PersonalScripts/PowerEvents` QSettings
-identity, the `powerEventsWindow` application property and existing export fields
-when refactoring. These retain display preferences and integration compatibility.
-`PowerEvent` remains the internal event model name.
-
 Every launch starts with all event filters unchecked and does not query logs.
 Event selections are not saved or restored; layout and date preferences remain
 persistent. Changing event selections automatically refreshes history after a

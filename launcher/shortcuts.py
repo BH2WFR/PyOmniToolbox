@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
 from launcher.process import ROOT, invoking_uid, windows_python
+from utils.macos_permissions import desktop_command
 
 if TYPE_CHECKING:
     # These COM interface types are supplied only by the pywin32 stubs.
@@ -85,8 +86,8 @@ def install_shortcut() -> Path:
         if os.geteuid() == 0:
             import pwd
             account = pwd.getpwuid(invoking_uid())
-            subprocess.run(["/usr/bin/sudo", "-H", "-u", f"#{account.pw_uid}", "--",
-                            sys.executable, "-m", "launcher.shortcuts"], cwd=ROOT, check=True)
+            command = desktop_command([sys.executable, "-m", "launcher.shortcuts"], uid=account.pw_uid)
+            subprocess.run(command, cwd=ROOT, check=True)
             return Path(account.pw_dir) / "Applications" / f"{NAME}.app"
         return mac_shortcut(Path.home() / "Applications")
     raise OSError("Shortcut installation is available on Windows and macOS.")

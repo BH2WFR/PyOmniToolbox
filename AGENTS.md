@@ -133,8 +133,13 @@ conda run -n base python pyomni.py <name> [args...]
   `Environment.check_commands()` with `CmdCheck` for external tools and give
   actionable hints for missing Python packages. Load optional integrations only
   when their feature is needed.
-- For macOS privacy permissions, use the [shared permission helpers](utils/docs/macos_permissions.md)
-  in the process that accesses the resource. Where macOS requires a usage
+- Keep macOS permission requests and administrator dialogs in
+  [utils.macos_permissions](utils/docs/macos_permissions.md). Console tools
+  elevate in their terminal with `sudo` via `System.restart_elevated()`, even
+  when launched from the GUI. For GUI elevation use `run_with_admin_dialog`
+  to launch a worker for the selected action or a detached GUI child.
+  Use `run_automation` for Apple events. Request privacy access in the process
+  that uses the resource, independently of elevation. Where macOS requires a usage
   description, declare it in that process's effective `Info.plist`
   (e.g. `NSMicrophoneUsageDescription`). Verify direct and project launcher entry points.
   Request access when the user invokes the feature and keep at most one request
@@ -143,8 +148,8 @@ conda run -n base python pyomni.py <name> [args...]
   result, return to idle and explain how to proceed without retrying automatically.
 - A tool may require elevation on only some supported operating systems.
   Request elevation only on those platforms and use the caller's existing
-  privileges elsewhere. On platforms requiring elevation, Python entries
-  call `System.restart_elevated()` once in `main()` after
+  privileges elsewhere. When startup requires elevation, Python entries
+  (except macOS GUI tools) call `System.restart_elevated()` once in `main()` after
   help, argument validation and platform checks, before output, prompts or work.
   Entries accepting explicit `argv` pass `entry=__file__, args=argv` to preserve
   the invocation. Windows console tools must keep the caller's console and return
@@ -341,13 +346,14 @@ can print `HELP` directly. Private implementation modules do not need a CLI.
 
 ## README and help writing
 
-- `README.md` and `README_zh.md` are concise first-use overviews. Introduce each
-  script only in its category table, using at most two short sentences explaining
-  what it does, the problem it solves and its defining capabilities.
-- Put dependencies and platform requirements in the Requirements column.
-  Exclude menus, buttons, gestures, preview controls, confirmations, retries,
-  exit behavior, implementation details and exhaustive feature inventories.
-  A UI-only improvement does not warrant a root README change.
+- Describe PyOmniToolbox as it works today in all documentation and project instructions.
+- Write `README.md` and `README_zh.md` for first-time users. Keep only what helps
+  them understand the toolkit, choose a tool, install it, start it and use it.
+  Preserve practical advice on Conda, creating and using portable environments,
+  platform setup, package managers, PATH and dependency installation. Make only
+  light wording edits to these recommendations unless the owner requests more.
+  Omit project history, architecture, configuration internals, development,
+  testing, release administration and future plans.
 - Whenever editing a script, review its top-level `HELP` and help entry point.
   If it is too long or violates these rules, rewrite it in the same change,
   even when the requested edit does not otherwise affect help.
@@ -364,6 +370,65 @@ can print `HELP` directly. Private implementation modules do not need a CLI.
 - The root READMEs' Highlights sections belong to the project owner; do not
   independently add, remove, rewrite or reorder them. Translate owner-written
   content faithfully without changing its wording, style, structure or meaning.
+
+### Required root README tool tables
+
+Use the owner's entries in `README_zh.md` as the style reference. List each
+public tool once in its category. Keep the headers, three columns and one
+physical row per tool. Use `<br />` for line breaks within cells.
+
+```markdown
+| 工具名 | 用途 | 使用要求 |
+| --- | --- | --- |
+| [`tool-name`](tools/category/tool-name.py) | **(GUI) 工具名称**<br />1. 主要用途和**解决的问题**。<br />2. 另一项功能及其使用场景。 | **仅 Windows**<br />**Python 库**: `package`<br />**依赖工具**: `command`<br />**需要提权** |
+
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`tool-name`](tools/category/tool-name.py) | **(GUI) Tool name**<br />1. Main task and **the problem it solves**.<br />2. Another capability and when to use it. | **Windows only**<br />**Python packages**: `package`<br />**Required tools**: `command`<br />**Elevation required** |
+```
+
+1. **Tool name**. Link only the backticked, extensionless launcher name to
+   the full relative entry path. Include the category only to resolve duplicates.
+2. **What it does**.
+   - Use `**(GUI) Tool name**` for entries in `gui-tools-list` and `**Tool name**`
+     otherwise. The title may name multiple tasks. A short parenthetical note
+     outside the bold title can explain how the tool relates to adjacent entries.
+     Follow the title and any note with `<br />`.
+   - Use prose for one task or closely related features. Separate distinct
+     functions, modes or use cases with `1. ...<br />2. ...` in the same cell.
+     Longer items may use `<br /><br />` between them. Let the task determine
+     the length, with no fixed sentence or item count.
+   - Name the platform in the description of a platform-specific tool or
+     feature (e.g. `在 Windows 中`, `On macOS`), even when the title or
+     Requirements already names it. For configurable limits, state what users
+     can change and tie the default to the use case it was chosen for.
+   - Explain the concrete problem, action and result. Bold key actions, outcomes
+     or whole problem statements selectively. Include an example, limitation
+     or essential gesture when it helps a user choose or recognize the tool.
+     Omit incidental settings, implementation details and exhaustive feature
+     lists. A UI-only change does not warrant a root README edit.
+3. **Requirements**. Keep the following lines in order, separated by `<br />`.
+   Omit inapplicable lines and use `—` if none apply.
+   - **Environment**. State relevant OS, version, architecture and desktop
+     restrictions in bold, e.g. `**仅 macOS ARM64**` or `**不支持 Wayland Linux**`.
+     Scope feature-specific limits to the feature. Windows implies Windows 10
+     or later. Specify a version or build only for a stricter minimum.
+   - **Python packages**, then **external tools**. Keep the two template labels
+     verbatim, including the ASCII colon and space outside the bold text.
+     Backtick package and command names. Mark optional and platform-specific
+     requirements beside each item.
+   - **Privileges and permissions**. For administrator or root privileges use
+     `**需要提权**` / `**Elevation required**`. For platform-specific elevation,
+     the platform may be part of the bold label, e.g. `**Windows 下需要提权**` /
+     `**Elevation required on Windows**`. Identify any action-specific limits.
+     On the same line use `**macOS 授权**: ...` / `**macOS permissions**: ...`
+     for privacy access, alone if elevation is unnecessary. Explain `gsudo`
+     only in Windows setup.
+
+When translating, preserve the owner's scope, examples, emphasis, numbering,
+line breaks and title notes. Match row order, links, GUI flags and requirements
+across languages. Check tool help, dependency declarations and launcher rules.
+Distinguish privileges for individual actions from elevation at startup.
 
 ## Verification
 

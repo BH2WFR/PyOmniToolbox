@@ -18,13 +18,11 @@ function Get-CondaConfigHome {
     throw "Cannot resolve the home directory for sudo UID $env:SUDO_UID."
 }
 
-function Get-LauncherConfigDirectory {
-    $parent = Join-Path (Get-CondaConfigHome) '.config'
-    $current = Join-Path $parent 'PyOmniToolbox'
-    if (Test-Path -LiteralPath $current) { return $current }
-    $legacy = Join-Path $parent 'PersonalScripts'
-    if (Test-Path -LiteralPath $legacy -PathType Container) { return $legacy }
-    return $current
+function Test-LauncherSettingsCopyNeeded {
+    param([string]$ConfigParent)
+    if ($launcherArgs.Count -eq 1 -and $launcherArgs[0] -in '-h', '--help') { return $false }
+    if (Test-Path -LiteralPath (Join-Path $ConfigParent 'PyOmniToolbox')) { return $false }
+    return Test-Path -LiteralPath (Join-Path $ConfigParent 'PersonalScripts') -PathType Container
 }
 
 function Get-SystemPython {
@@ -34,8 +32,13 @@ function Get-SystemPython {
         Get-Command conda -ErrorAction SilentlyContinue
     }
     if ($conda) {
-        # Python has not yet had a chance to copy the previous settings.
-        $configFile = Join-Path (Get-LauncherConfigDirectory) 'conda-env.txt'
+        $parent = Join-Path (Get-CondaConfigHome) '.config'
+        if (Test-LauncherSettingsCopyNeeded $parent) {
+            # Select the environment only after the complete settings tree is available.
+            & $conda run --no-capture-output -n base python -I -c $copySettings $scriptDirectory | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot initialize launcher settings.' }
+        }
+        $configFile = Join-Path $parent 'PyOmniToolbox/conda-env.txt'
         $name = 'base'
         if (Test-Path -LiteralPath $configFile) {
             $value = [IO.File]::ReadAllText($configFile).Trim()
@@ -76,6 +79,7 @@ function Get-SystemPython {
     throw 'Cannot find bundled Python, Conda, or Python on PATH.'
 }
 
+$copySettings = 'import sys; sys.path.insert(0, sys.argv[1]); from launcher.catalog import migrate_launcher_settings; migrate_launcher_settings()'
 $bundled = foreach ($relative in 'deps/python/python.exe', 'deps/python/bin/python', 'deps/python/bin/python3') {
     $candidate = Join-Path $scriptDirectory $relative
     if (Test-Path -LiteralPath $candidate -PathType Leaf) { $candidate; break }
@@ -102,8 +106,8 @@ try {
         $windowed = Join-Path (Split-Path -Parent $pythonCmd) 'pythonw.exe'
         if (Test-Path -LiteralPath $windowed) {
             # Report the first copy in this console before launching without one.
-            if ((Split-Path -Leaf (Get-LauncherConfigDirectory)) -eq 'PersonalScripts') {
-                & $pythonCmd -P -c 'from launcher.catalog import migrate_launcher_settings; migrate_launcher_settings()'
+            if (Test-LauncherSettingsCopyNeeded (Join-Path $HOME '.config')) {
+                & $pythonCmd -I -c $copySettings $scriptDirectory
                 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             }
             Start-Process -FilePath $windowed -ArgumentList ('"' + (Join-Path $scriptDirectory $entryName) + '"') -WorkingDirectory $scriptDirectory

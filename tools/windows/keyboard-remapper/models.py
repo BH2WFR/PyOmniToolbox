@@ -12,7 +12,7 @@ import struct
 
 REGISTRY_PATH = r"SYSTEM\CurrentControlSet\Control\Keyboard Layout"
 VALUE_NAME = "Scancode Map"
-BACKUP_FORMAT = "PersonalScripts.KeyboardRemap/1"
+BACKUP_FORMAT = "PyOmniToolbox.KeyboardRemap/1"
 MAX_BYTES = 1024 * 1024
 WORD_MAX = 0xFFFF
 HEADER = bytes(8)

@@ -19,8 +19,8 @@ controls, close the window, or terminate an unresponsive process.
 Requirements:
   Windows 10+ or macOS, PySide6 and psutil. Windows requires administrator
   privileges. On macOS, run as the current user with PyObjC Cocoa, Quartz
-  and ApplicationServices. Grant Accessibility for window actions and
-  control inspection.
+  and ApplicationServices. Window actions and control inspection require
+  Accessibility. Opening file information requires Automation access to Finder.
 
 Usage:
   python window-inspector.py [--top]

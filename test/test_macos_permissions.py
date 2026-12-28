@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt
@@ -17,6 +18,47 @@ from utils.macos_permissions import MacAccess
 
 
 class MacPermissionTests(unittest.TestCase):
+    def test_elevated_worker_waits_for_result_and_quotes_each_argument(self) -> None:
+        command = [sys.executable, "a file's name", "", "中文", "a;b"]
+        account = SimpleNamespace(getuid=lambda: 501, getgid=lambda: 20)
+        reply = subprocess.CompletedProcess([], 0, "done\n", "")
+        with (patch.object(sys, "platform", "darwin"), patch.object(permissions, "os", account),
+              patch.object(permissions.subprocess, "run", return_value=reply) as request):
+            self.assertEqual(permissions.run_with_admin_dialog(command, cwd=ROOT), "done\n")
+            request.assert_called_once()
+            argv = request.call_args.args[0]
+            self.assertEqual(request.call_args.kwargs["cwd"], ROOT)
+            self.assertIn("quoted form of (contents of arg)", argv[2])
+            self.assertNotIn("/dev/null", argv[2])
+            self.assertEqual(argv[3:], [str(ROOT), "/bin/launchctl", "asuser", "501", "/usr/bin/env",
+                                        "SUDO_UID=501", "SUDO_GID=20", *command])
+            reply.returncode, reply.stderr = 1, "Worker failed"
+            with self.assertRaisesRegex(OSError, "Worker failed"):
+                permissions.run_with_admin_dialog(command)
+
+    def test_invalid_commands_and_other_platforms_never_prompt(self) -> None:
+        account = SimpleNamespace(getuid=lambda: 501, getgid=lambda: 20)
+        with (patch.object(permissions.subprocess, "run") as run, patch.object(permissions, "os", account)):
+            with patch.object(sys, "platform", "darwin"):
+                for invalid in ([], ["relative"], "shell string"):
+                    with self.assertRaises(ValueError):
+                        permissions.run_with_admin_dialog(invalid)
+            with patch.object(sys, "platform", "linux"):
+                with self.assertRaises(OSError):
+                    permissions.run_with_admin_dialog([sys.executable])
+                with self.assertRaises(OSError):
+                    permissions.run_automation("Terminal", "script")
+            run.assert_not_called()
+
+    def test_automation_forwards_finder_arguments_and_timeout(self) -> None:
+        denied = subprocess.CompletedProcess([], 1, "", "denied (-1743)")
+        with (patch.object(sys, "platform", "darwin"),
+              patch.object(permissions.subprocess, "run", return_value=denied) as run,
+              self.assertRaisesRegex(PermissionError, "Finder")):
+            permissions.run_automation("Finder", "script", "/file's name", timeout=15)
+        run.assert_called_once_with(["/usr/bin/osascript", "-e", "script", "/file's name"],
+                                    cwd=None, capture_output=True, text=True, timeout=15)
+
     def test_read_only_checks_and_requests_use_distinct_native_calls(self) -> None:
         cg = Mock()
         with (patch.object(sys, "platform", "darwin"),

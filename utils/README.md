@@ -17,7 +17,7 @@ ownership and public exports.
 
 | Topic | Public interface | Canonical modules |
 | --- | --- | --- |
-| [Configuration](docs/config.md) | ConfigStore (per-user settings and first-launch migration, including under sudo), ConfigBusyError, EncryptedValue | [config.py](config.py) |
+| [Configuration](docs/config.md) | ConfigStore (per-user settings, including under sudo), ConfigBusyError, EncryptedValue | [config.py](config.py) |
 | [Environment, system and paths](docs/runtime.md) | Environment, PythonEnvironment, RuntimeKind, System, LinuxGui, DiskInfo, DiskScan, Paths (including link detection, path comparison and project dependency locations) | [environment.py](environment.py), [system.py](system.py), [paths.py](paths.py) |
 | [Console and interaction](docs/terminal.md) | Console, Progress, Input, RangeParity, Menu, MenuOption, Cursor, CmdCheck, ANSI constants | [console.py](console.py), [progress.py](progress.py), [input.py](input.py), [menu.py](menu.py), [menu_option.py](menu_option.py), [cursor.py](cursor.py), [cmd_check.py](cmd_check.py), [ansi.py](ansi.py) |
 | [PDF](docs/pdf.md) | Pdf, PdfBookmark, PdfPasswordRequired, PdfProtection | [pdf.py](pdf.py) |
@@ -37,7 +37,7 @@ ownership and public exports.
 | [Qt desktop sessions](docs/qt.md#desktop-sessions) | desktop_session, DesktopSession.listen | [qt_session.py](qt_session.py) |
 | [Window picking and region selection](docs/window_selection.md) | WindowTarget, WindowLookup, window_lookup, WindowPicker, WindowOutline, RegionFrame (explicit imports) | [window_target.py](window_target.py), [qt_window_picker.py](qt_window_picker.py), [qt_region_frame.py](qt_region_frame.py) |
 | [macOS tool windows](docs/qt.md) | order_window_front, include_in_app_expose, nonactivating_qt_session | [macos_windows.py](macos_windows.py) |
-| [macOS privacy permissions](docs/macos_permissions.md) | MacAccess, has_access, require_access, request_microphone, ensure_usage_descriptions, check_automation_result | [macos_permissions.py](macos_permissions.py) |
+| [macOS elevation and privacy permissions](docs/macos_permissions.md) | run_with_admin_dialog, desktop_command, run_automation, check_automation_result, MacAccess, has_access, require_access, request_microphone, ensure_usage_descriptions | [macos_permissions.py](macos_permissions.py) |
 | [Qt file-manager drops](docs/qt.md#file-manager-drops) | FileDropTarget, FileDropFilter | [qt_file_drops.py](qt_file_drops.py) |
 | [Qt clipboard text and file paths](docs/qt.md#clipboard-file-paths) | original_mime_text, file_selection_urls, local_file_paths, copied_path_from_text, copied_paths_from_text, read_clipboard_path_input, read_clipboard_paths, clipboard_file_paths | [qt_clipboard.py](qt_clipboard.py) |
 | [Qt images](docs/qt.md#image-operations) | qimage_from_pillow, copy_image_to_clipboard, save_png | [qt_images.py](qt_images.py) |

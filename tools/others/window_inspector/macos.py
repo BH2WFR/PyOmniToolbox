@@ -12,7 +12,7 @@ from utils._window_target_macos import (
     foreground as foreground, frame as frame, windows as windows,
 )
 from utils.macos_input import frontmost_target
-from utils.macos_permissions import MacAccess, check_automation_result, has_access
+from utils.macos_permissions import MacAccess, has_access, run_automation
 from .model import Properties, PropertyGroup, Rows, Snapshot, Window
 
 
@@ -204,7 +204,6 @@ tell application "Finder"
     activate
 end tell
 end run'''
-        result = subprocess.run(["/usr/bin/osascript", "-e", script, path], capture_output=True, text=True, timeout=15)
-        check_automation_result(result, "Finder")
+        run_automation("Finder", script, path, timeout=15)
     else:
         System.reveal_file(path)

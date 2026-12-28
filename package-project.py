@@ -47,7 +47,6 @@ REQUIREMENTS = ROOT / "requirements.txt"
 PYTHON_VERSION = "3.13"
 TARGET = f"{sys.platform}-{platform.machine().lower()}"
 RECEIPT = ".pyomnitoolbox-runtime"
-LEGACY_RECEIPT = ".personalscripts-runtime"
 PRIVATE_DIRECTORY = Path("tools/private")
 ROOT_FILES = (
     "pyomni.py", "pyomni.ps1", "pyomni.sh", "pyomni.bat", "pyomni.command",
@@ -106,9 +105,6 @@ def prepare_runtime(refresh: bool) -> None:
     signature = f"{runtime_id} {hashlib.sha256(REQUIREMENTS.read_bytes()).hexdigest()}\n"
     marker = RUNTIME / RECEIPT
     missing = runtime_missing()
-    if not missing and not marker.exists():
-        # Reuse a portable installation created before the project rename.
-        marker = RUNTIME / LEGACY_RECEIPT
     if not missing and (Paths.is_symlink_or_junction(RUNTIME) or not marker.is_file()):
         raise ValueError(f"{RUNTIME} already exists outside this packager's management.")
     if not missing and not refresh:

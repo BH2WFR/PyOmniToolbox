@@ -11,6 +11,7 @@ Implementation: [environment.py](../environment.py), [system.py](../system.py), 
 | Admin / root detection | `System.is_elevated() -> bool` |
 | Pass on a Windows foreground request | `System.allow_set_foreground_window(pid) -> bool` lets one process request focus. The launcher calls it for the verified desktop Explorer before an unelevated launch. Qt desktop sessions use it for the running owner. Invalid IDs, other platforms and denied requests return `False` without blocking startup. |
 | Launch a separate Windows task | The internal `_windows_elevation.start_elevated_executable(program, arguments, directory, *, hidden=False)` requests UAC and returns after launch. Link Utilities uses a hidden child for the selected filesystem batch while the desktop window retains its original privileges. |
+| Launch a separate macOS task | [`macos_permissions.run_with_admin_dialog(command, *, cwd=None, detach=False)`](macos_permissions.md#administrator-privileges) requests administrator privileges through a system dialog. Use `System.restart_elevated()` for interactive terminal tools. |
 | Re-execute as admin (force) | `System.restart_elevated()` — supports source and bundled apps, preserves arguments and keeps interactive Windows tools in the caller's console. |
 | Legacy elevation entry | `System.try_restart_elevated()` delegates to `restart_elevated()` and returns `True` only when already elevated. |
 | Check if a CLI tool is in PATH | `Environment.check_commands(*CmdCheck)` or `Environment.which(name)` |
@@ -55,8 +56,8 @@ Implementation: [environment.py](../environment.py), [system.py](../system.py), 
 ## Ownership and invariants
 
 The macOS permission methods delegate native checks to
-[`macos_permissions`](macos_permissions.md). GUI tools use its nonblocking
-checks and handle deferred user actions in the owning window.
+[`macos_permissions`](macos_permissions.md). GUI tools handle deferred privacy
+requests in the owning window. Administrator authorization is separate.
 
 `Environment._conda_environment_name` is the internal metadata classifier shared
 by current-process identity and external Python probes. Use public environment

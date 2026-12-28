@@ -1287,7 +1287,7 @@ class GuiTests(unittest.TestCase):
                         events = [app.PowerEvent(STAMP, kind, kind.value, "fixture") for kind in app.EventKind]
                         result = app.QueryResult(STAMP, STAMP + dt.timedelta(hours=1), events)
                         settings = QtCore.QSettings(QtCore.QSettings.Format.IniFormat, QtCore.QSettings.Scope.UserScope,
-                                                    "PersonalScripts", "PowerEvents")
+                                                    "PyOmniToolbox", "PowerEvents")
                         settings.setValue("types", [kind.value for kind in app.EventKind])
                         settings.setValue("knownTypes", [kind.value for kind in app.EventKind])
                         settings.sync()

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from uuid import UUID
 
-from utils import System
+from utils import System, macos_permissions
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -47,7 +47,7 @@ class ReloadRequest:
         mode = LaunchMode.ELEVATED if self.elevated else LaunchMode.UNELEVATED
         value = f"{mode.name.lower()}:{self.port}:{self.token.hex}"
         _launch_python([str(ROOT / "pyomni-gui.py"), "--_reload", value],
-                       gui=True, mode=mode, prefer_terminal=False)
+                       gui=True, mode=mode, elevated=System.is_elevated(), prefer_terminal=False)
 
     def reply(self, ready: bool) -> bytes:
         """Identify the result of this specific reload, ignoring stale replies."""
@@ -144,21 +144,8 @@ def invoking_uid() -> int:
     raise OSError("Cannot identify the original desktop user for an unelevated launch.")
 
 
-def _mac_desktop_command(command: list[str]) -> list[str]:
-    """Let macOS initialize the user's groups, which may exceed the setgroups limit."""
-    return ["/usr/bin/sudo", "-n", "-H", "-u", f"#{invoking_uid()}", "--", "/usr/bin/env",
-            "-u", "SUDO_UID", "-u", "SUDO_GID", "-u", "SUDO_USER", "-u", "SUDO_COMMAND", *command]
-
-
 def _terminal_command(command: list[str], elevated: bool) -> list[str]:
-    if sys.platform == "darwin":
-        # Terminal belongs to the desktop session, even if the GUI was run with sudo.
-        if elevated:
-            command = ["/usr/bin/sudo", "--", *command]
-        script = ('on run argv\n'
-                  'tell application "Terminal"\nactivate\ndo script (item 1 of argv)\nend tell\nend run')
-        line = f"cd {shlex.quote(str(ROOT))} && exec {shlex.join(command)}"
-        return ["/usr/bin/osascript", "-e", script, line]
+    """Select a Linux desktop terminal and its command-line convention."""
     for program, flag in (("xterm", "-e"), ("gnome-terminal", "--"), ("konsole", "-e"),
                           ("x-terminal-emulator", "-e"), ("xfce4-terminal", "-x")):
         executable = shutil.which(program)
@@ -169,25 +156,16 @@ def _terminal_command(command: list[str], elevated: bool) -> list[str]:
     raise FileNotFoundError("No supported desktop terminal was found.")
 
 
-def _mac_elevated_gui(command: list[str]) -> None:
-    """Request authorization for a detached GUI child, keeping the invoking user's settings."""
-    # Authorization alone can leave the root process outside the desktop's
-    # LaunchServices session. Join it without dropping the child's root UID.
-    uid = os.getuid()
+def _open_mac_terminal(command: list[str], *, desktop_uid: int | None) -> None:
+    """Send the command to the desktop user's Terminal, even from a root launcher."""
     script = """on run argv
-        set cmd to "cd " & quoted form of (item 1 of argv) & " && exec"
-        repeat with arg in rest of argv
-            set cmd to cmd & " " & quoted form of (contents of arg)
-        end repeat
-        do shell script cmd & " </dev/null >/dev/null 2>&1 &" with administrator privileges
+        tell application "Terminal"
+            activate
+            do script (item 1 of argv)
+        end tell
     end run"""
-    reply = subprocess.run(
-        ["/usr/bin/osascript", "-e", script, str(ROOT), "/bin/launchctl", "asuser", str(uid),
-         "/usr/bin/env", f"SUDO_UID={uid}", f"SUDO_GID={os.getgid()}", *command],
-        cwd=ROOT, capture_output=True, text=True,
-    )
-    if reply.returncode:
-        raise OSError(reply.stderr.strip() or "Administrator authorization failed.")
+    line = f"cd {shlex.quote(str(ROOT))} && exec {shlex.join(command)}"
+    macos_permissions.run_automation("Terminal", script, line, cwd=ROOT, desktop_uid=desktop_uid)
 
 
 def launch_tool(path: Path, args: list[str], *, gui: bool, mode: LaunchMode, prefer_terminal: bool,
@@ -197,17 +175,20 @@ def launch_tool(path: Path, args: list[str], *, gui: bool, mode: LaunchMode, pre
     command = [str(ROOT / "launcher" / "execute.py")]
     if keep_terminal_after_exit and not gui:
         command.append("--keep-terminal-after-exit")
-    # Request elevation inside the new terminal so a password prompt has a TTY.
+    elevated = System.is_elevated()
+    # Terminal always starts as the desktop user. Inherit root by requesting
+    # sudo in the dispatcher, just like an explicit Run Elevated action.
+    if sys.platform == "darwin" and not gui and elevated and mode is LaunchMode.INHERIT:
+        mode = LaunchMode.ELEVATED
     if mode is LaunchMode.ELEVATED and (not gui or sys.platform == "linux"):
         command.append("--elevated")
     command.extend([str(path), *args])
-    _launch_python(command, gui=gui, mode=mode, prefer_terminal=prefer_terminal)
+    _launch_python(command, gui=gui, mode=mode, elevated=elevated, prefer_terminal=prefer_terminal)
 
 
-def _launch_python(args: list[str], *, gui: bool, mode: LaunchMode, prefer_terminal: bool) -> None:
+def _launch_python(args: list[str], *, gui: bool, mode: LaunchMode, elevated: bool, prefer_terminal: bool) -> None:
     """Share interpreter selection and OS privilege changes between tools and the launcher."""
     python = str(windows_python(gui)) if os.name == "nt" else sys.executable
-    elevated = System.is_elevated()
     elevate = mode is LaunchMode.ELEVATED and not elevated
     unelevated = mode is LaunchMode.UNELEVATED
     command = [python, *args]
@@ -229,23 +210,19 @@ def _launch_python(args: list[str], *, gui: bool, mode: LaunchMode, prefer_termi
         _start_windows(command, not gui, via_explorer)
         return
 
-    if gui and elevate and sys.platform == "darwin":
-        _mac_elevated_gui(command)
-        return
-    if not gui or elevate:
-        command = _terminal_command(command, elevated and not unelevated)
-        if sys.platform == "darwin":
-            # Terminal opens a window asynchronously. Wait for its Apple event reply
-            # so a denied automation request is reported in the launcher.
-            from utils.macos_permissions import check_automation_result
-            if elevated:
-                command = _mac_desktop_command(command)
-            reply = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
-            check_automation_result(reply, "Terminal")
+    if sys.platform == "darwin":
+        if not gui:
+            _open_mac_terminal(command, desktop_uid=invoking_uid() if elevated else None)
             return
-    if elevated and unelevated and sys.platform == "darwin":
-        subprocess.Popen(_mac_desktop_command(command), cwd=ROOT, start_new_session=True)
-    elif elevated and unelevated:
+        if elevate:
+            macos_permissions.run_with_admin_dialog(command, cwd=ROOT, detach=True)
+            return
+        if elevated and unelevated:
+            command = macos_permissions.desktop_command(command, uid=invoking_uid())
+    elif not gui or elevate:
+        command = _terminal_command(command, elevated and not unelevated)
+
+    if elevated and unelevated and sys.platform != "darwin":
         import pwd
         account = pwd.getpwuid(invoking_uid())
         env = dict(os.environ, HOME=account.pw_dir, USER=account.pw_name, LOGNAME=account.pw_name)

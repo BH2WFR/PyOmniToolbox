@@ -48,10 +48,12 @@ if command -v "$conda_cmd" >/dev/null 2>&1; then
         echo 'Cannot resolve the invoking user home directory.' >&2
         exit 1
     fi
-    # On first launch, use the existing environment to run the Python migration.
     config_dir="$user_home/.config/PyOmniToolbox"
-    if [[ ! -e $config_dir && ! -L $config_dir && -d $user_home/.config/PersonalScripts ]]; then
-        config_dir="$user_home/.config/PersonalScripts"
+    if [[ ! -e $config_dir && ! -L $config_dir && -d $user_home/.config/PersonalScripts ]] &&
+       [[ $# != 1 || ( $1 != -h && $1 != --help ) ]]; then
+        # Select the environment only after the complete settings tree is available.
+        "$conda_cmd" run --no-capture-output -n base python -I -c \
+            'import sys; sys.path.insert(0, sys.argv[1]); from launcher.catalog import migrate_launcher_settings; migrate_launcher_settings()' "$script_dir"
     fi
     config_file="$config_dir/conda-env.txt"
     name=base

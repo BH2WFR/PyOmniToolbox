@@ -6,14 +6,6 @@ owned by `APP_DIRECTORY_NAME` in `utils/config.py`. Call `ConfigStore.directory(
 in code instead of reproducing that path. `ConfigStore.initialize()` creates only
 a missing general config.yaml. Each application owns its own filename and initialization.
 
-Before creating defaults, `pyomni` and `pyomni-gui` copy the entire
-`~/.config/PersonalScripts/` tree if it exists and `~/.config/PyOmniToolbox`
-does not. They report a successful copy in the console and leave the original
-untouched. When choosing Conda before Python starts, the shell wrappers use
-the old `conda-env.txt` only under the same condition. An existing destination
-always wins, even if it lacks that file. Help and standalone tools do not
-trigger the copy.
-
 On macOS and Linux, a process running as root under `sudo` uses `SUDO_UID` to
 look up the invoking account's home directory. New configuration directories,
 YAML files and lock files belong to that user. A direct root session without

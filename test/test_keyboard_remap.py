@@ -12,6 +12,7 @@ import importlib.util
 import contextlib
 import ctypes
 import io
+import json
 import os
 from pathlib import Path
 import struct
@@ -98,7 +99,9 @@ class MapModelTests(unittest.TestCase):
 
     def test_backup_rejects_foreign_path_bad_schema_and_hex(self) -> None:
         text = models.backup_text(models.Snapshot(None))
-        for bad in ("[]", "null", text.replace("Scancode Map", "Other Value"),
+        self.assertEqual(json.loads(text)["format"], "PyOmniToolbox.KeyboardRemap/1")
+        for bad in ("[]", "null", text.replace("PyOmniToolbox.", "Other."),
+                    text.replace("Scancode Map", "Other Value"),
                     text.replace("null", "123"), text.replace("null", '"xyz"')):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 models.parse_backup(bad)

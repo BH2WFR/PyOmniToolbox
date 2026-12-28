@@ -166,21 +166,22 @@ class ReleaseTests(unittest.TestCase):
                 verify.assert_called_once_with(runtime)
                 self.assertEqual(run.call_count, 2)
 
-    def test_rename_reuses_previous_managed_interpreter(self) -> None:
+    def test_runtime_without_project_receipt_is_never_modified(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             runtime = Path(directory) / "python"
             python = builder.interpreter(runtime)
             python.parent.mkdir(parents=True)
             python.touch()
-            digest = builder.hashlib.sha256(builder.REQUIREMENTS.read_bytes()).hexdigest()
-            receipt = f"v2 {builder.TARGET} cpython-{builder.PYTHON_VERSION} {digest}\n"
-            (runtime / ".personalscripts-runtime").write_text(receipt, encoding="utf-8")
             with (patch.object(builder, "RUNTIME", runtime),
                   patch.object(builder, "check_runtime") as verify,
                   patch.object(builder.subprocess, "run") as run):
-                builder.prepare_runtime(refresh=False)
-                verify.assert_called_once_with(runtime)
+                for refresh in (False, True):
+                    with self.subTest(refresh=refresh), self.assertRaisesRegex(ValueError, "outside"):
+                        builder.prepare_runtime(refresh=refresh)
+                verify.assert_not_called()
                 run.assert_not_called()
+                self.assertTrue(python.is_file())
+                self.assertFalse((runtime / builder.RECEIPT).exists())
 
     def test_failed_in_place_update_leaves_receipt_pending_for_retry(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

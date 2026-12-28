@@ -54,6 +54,7 @@ def _json_evidence(event: PowerEvent) -> list[tuple[str, object]]:
 def _launch_gui() -> int:
     """Load the Qt GUI after CLI help/dependency checks and run its event loop."""
     from PySide6 import QtCore, QtGui, QtWidgets
+    from utils import APP_DIRECTORY_NAME
     from utils.qt_button_icons import ButtonIcon
     from utils.qt_widgets import configure_qt_application, set_compact_table_rows
     from .ui_mainwindow import Ui_PowerEventsWindow
@@ -145,7 +146,7 @@ def _launch_gui() -> int:
             super().__init__()
             self.settings = QtCore.QSettings(
                 QtCore.QSettings.defaultFormat(), QtCore.QSettings.Scope.UserScope,
-                "PersonalScripts", "PowerEvents",
+                APP_DIRECTORY_NAME, "PowerEvents",
             )
             self.worker: QueryWorker | None = None
             self.result: QueryResult | None = None

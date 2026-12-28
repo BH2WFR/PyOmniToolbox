@@ -998,7 +998,7 @@ def _print_removal_rules(rules: Sequence[_FirewallRule]) -> None:
     print()
     print(f"  {FLRed}Complete block rules proposed for removal:{CRst} {len(rules)}")
     for index, rule in enumerate(rules, start=1):
-        owner = "this tool" if rule.group in (RULE_GROUP, "PersonalScripts Firewall App Blocker") else "external/local"
+        owner = "this tool" if rule.group == RULE_GROUP else "external/local"
         print(
             f"  {FLCyan}[{index}]{CRst} "
             f"{_colorize_direction_words(rule.display_name)}"

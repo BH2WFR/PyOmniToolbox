@@ -21,7 +21,7 @@ from PySide6.QtTest import QSignalSpy, QTest
 
 from launcher import gui, process, shortcuts
 from launcher.process import ROOT, LaunchMode, split_arguments
-from utils import ConfigStore
+from utils import ConfigStore, macos_permissions
 from utils.qt_styles import button_stylesheet, set_window_theme_palette, theme_text_color
 from utils.qt_widgets import configure_qt_application
 
@@ -58,7 +58,7 @@ class DesktopTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()) as output:
             view = gui.Launcher()
         self.addCleanup(view.window.close)
-        self.assertTrue(view.window.windowTitle().startswith("PyOmniToolbox"))
+        self.assertTrue(view.window.windowTitle().startswith("PyOmniToolbox Launcher"))
         self.assertEqual(view.store.path.read_bytes(), data)
         self.assertFalse(view.store.load()["prefer-windows-terminal"])
         self.assertIn(str(previous), output.getvalue())
@@ -172,7 +172,8 @@ class DesktopTests(unittest.TestCase):
                 self.assertGreaterEqual(width, 100)
                 self.assertEqual(view.alternate.width(), width)
                 marker = "[ELEVATED]" if os.name == "nt" else "[SUDO]"
-                self.assertEqual(marker in view.window.windowTitle(), elevated)
+                title = "PyOmniToolbox Launcher"
+                self.assertEqual(view.window.windowTitle(), f"{title} {marker}" if elevated else title)
                 folder = view.tree.topLevelItem(0)
                 assert folder is not None
                 ordinary, admin, disabled = (folder.child(i) for i in range(3))
@@ -903,44 +904,114 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
             elevate.assert_called_once_with(str(python), tail, str(ROOT))
             ordinary.assert_not_called()
 
-    @unittest.skipUnless(sys.platform == "darwin", "macOS authorization")
+    def _mac_desktop(self, *, elevated: bool) -> None:
+        """Exercise macOS dispatch on every host without contacting a desktop."""
+        self.enterContext(patch.object(process, "os", SimpleNamespace(name="posix")))
+        self.enterContext(patch.object(sys, "platform", "darwin"))
+        self.enterContext(patch.object(process.System, "is_elevated", return_value=elevated))
+        self.enterContext(patch.object(process, "invoking_uid", return_value=502))
+        self.enterContext(patch.object(macos_permissions, "os", SimpleNamespace(getuid=lambda: 502, getgid=lambda: 20)))
+
     def test_mac_gui_elevation_passes_arguments_and_reports_cancellation(self) -> None:
+        self._mac_desktop(elevated=False)
         path = ROOT / "tools/example script.py"
         args = ["a b", "user's input", "", "a;b"]
         reply = subprocess.CompletedProcess([], 1, "", "Authorization cancelled")
-        with (patch.object(process.System, "is_elevated", return_value=False),
-              patch.object(process.subprocess, "run", return_value=reply) as request,
+        with (patch.object(process.subprocess, "run", return_value=reply) as request,
               patch.object(process.subprocess, "Popen") as ordinary,
               self.assertRaisesRegex(OSError, "Authorization cancelled")):
             process.launch_tool(path, args, gui=True, mode=LaunchMode.ELEVATED, prefer_terminal=False)
         ordinary.assert_not_called()
+        request.assert_called_once()
         command = request.call_args.args[0]
         self.assertEqual(command[:2], ["/usr/bin/osascript", "-e"])
         self.assertIn("with administrator privileges", command[2])
+        self.assertIn("</dev/null >/dev/null 2>&1 &", command[2])
+        self.assertNotIn("user's input", command[2])
         self.assertEqual(command[3:], [
-            str(ROOT), "/bin/launchctl", "asuser", str(os.getuid()), "/usr/bin/env",
-            f"SUDO_UID={os.getuid()}", f"SUDO_GID={os.getgid()}", sys.executable,
+            str(ROOT), "/bin/launchctl", "asuser", "502", "/usr/bin/env",
+            "SUDO_UID=502", "SUDO_GID=20", sys.executable,
             str(ROOT / "launcher/execute.py"), str(path), *args,
         ])
 
-    @unittest.skipUnless(sys.platform == "darwin", "macOS desktop session")
     def test_mac_reload_elevated_joins_the_invoking_desktop(self) -> None:
+        self._mac_desktop(elevated=False)
         request = process.ReloadRequest(True, 51800, uuid4())
-        with (patch.object(process.System, "is_elevated", return_value=False),
-              patch.object(process.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as start):
+        with patch.object(process.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as start:
             request.start()
         command = start.call_args.args[0]
-        self.assertEqual(command[4:7], ["/bin/launchctl", "asuser", str(os.getuid())])
+        self.assertEqual(command[4:7], ["/bin/launchctl", "asuser", "502"])
         self.assertEqual(command[-4:-1], [sys.executable, str(ROOT / "pyomni-gui.py"), "--_reload"])
         self.assertEqual(process.ReloadRequest.parse(command[-1]), request)
 
-    @unittest.skipUnless(sys.platform == "darwin", "macOS desktop session")
+    def test_mac_terminal_uses_desktop_automation_and_reports_denial(self) -> None:
+        self._mac_desktop(elevated=True)
+        path = ROOT / "tools/example script.py"
+        denied = subprocess.CompletedProcess([], 1, "", "denied (-1743)")
+        with (patch.object(process.subprocess, "run", return_value=denied) as start,
+              self.assertRaisesRegex(PermissionError, "Terminal")):
+            process.launch_tool(path, [], gui=False, mode=LaunchMode.INHERIT, prefer_terminal=False)
+        start.assert_called_once()
+        command = start.call_args.args[0]
+        self.assertEqual(command[:6], ["/usr/bin/sudo", "-n", "-H", "-u", "#502", "--"])
+        self.assertEqual(command[-4:-2], ["/usr/bin/osascript", "-e"])
+        self.assertIn('tell application "Terminal"', command[-2])
+        self.assertIn(" --elevated ", command[-1])
+        self.assertNotIn("/usr/bin/sudo", command[-1])
+
+    def test_mac_root_launcher_can_open_user_terminal_without_sudo(self) -> None:
+        self._mac_desktop(elevated=True)
+        with (patch.object(macos_permissions, "run_with_admin_dialog") as dialog,
+              patch.object(macos_permissions, "run_automation") as event):
+            process.launch_tool(ROOT / "tools/example.py", [], gui=False, mode=LaunchMode.UNELEVATED,
+                                prefer_terminal=False)
+        dialog.assert_not_called()
+        event.assert_called_once()
+        self.assertEqual(event.call_args.kwargs["desktop_uid"], 502)
+        line = event.call_args.args[2]
+        self.assertNotIn("--elevated", line)
+        self.assertNotIn("/usr/bin/sudo", line)
+
+    def test_mac_shortcut_uses_the_invoking_account_from_elevated_launcher(self) -> None:
+        self._mac_desktop(elevated=True)
+        home = ROOT / "mock user"
+        account = SimpleNamespace(pw_dir=str(home), pw_uid=502)
+        pwd = SimpleNamespace(getpwuid=Mock(return_value=account))
+        with (patch.object(shortcuts, "os", SimpleNamespace(name="posix", geteuid=lambda: 0)),
+              patch.object(shortcuts, "invoking_uid", return_value=502), patch.dict(sys.modules, pwd=pwd),
+              patch.object(subprocess, "run") as start):
+            target = shortcuts.install_shortcut()
+        self.assertEqual(target, home / "Applications" / f"{shortcuts.NAME}.app")
+        start.assert_called_once_with(macos_permissions.desktop_command(
+            [sys.executable, "-m", "launcher.shortcuts"], uid=502), cwd=ROOT, check=True)
+
+    def test_mac_console_elevation_from_gui_stays_in_terminal(self) -> None:
+        self._mac_desktop(elevated=False)
+        path = ROOT / "tools/example script.py"
+        with (patch.object(macos_permissions, "run_with_admin_dialog") as dialog,
+              patch.object(macos_permissions, "run_automation") as event):
+            process.launch_tool(path, ["two words"], gui=False, mode=LaunchMode.ELEVATED, prefer_terminal=False)
+        dialog.assert_not_called()
+        event.assert_called_once()
+        target, _, line = event.call_args.args
+        self.assertEqual(target, "Terminal")
+        self.assertIsNone(event.call_args.kwargs["desktop_uid"])
+        self.assertIn(" --elevated ", line)
+        self.assertNotIn("/usr/bin/sudo", line)
+        # The dispatcher owns the interactive sudo request inside Terminal.
+        with (patch.object(process.shutil, "which", return_value="/usr/bin/sudo"),
+              patch("os.execv") as execute, patch.object(macos_permissions, "run_with_admin_dialog") as dialog):
+            process.System.restart_elevated(entry=str(path), args=["two words"])
+        execute.assert_called_once_with("/usr/bin/sudo", [
+            "/usr/bin/sudo", "-u", "root", os.path.abspath(sys.executable), str(path), "two words",
+        ])
+        dialog.assert_not_called()
+
     def test_mac_elevated_launcher_inherits_or_uses_desktop_identity(self) -> None:
+        self._mac_desktop(elevated=True)
         path = ROOT / "tools/example script.py"
         command = [sys.executable, str(ROOT / "launcher/execute.py"), str(path), "test"]
-        with (patch.object(process.System, "is_elevated", return_value=True),
-              patch.object(process, "invoking_uid", return_value=502),
-              patch.object(process.subprocess, "Popen") as start):
+        with patch.object(process.subprocess, "Popen") as start:
             process.launch_tool(path, ["test"], gui=True, mode=LaunchMode.INHERIT, prefer_terminal=False)
             start.assert_called_once_with(command, cwd=ROOT, start_new_session=True)
             process.launch_tool(path, ["test"], gui=True, mode=LaunchMode.UNELEVATED, prefer_terminal=False)

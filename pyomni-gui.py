@@ -15,6 +15,7 @@ and standard or elevated privileges.
 Requirements:
   Python 3.13+, PySide6, PyYAML, pathspec and filelock. Windows uses pywin32.
   Command-line tools and Linux elevation requests require a desktop terminal.
+  On macOS, opening command-line tools requires Automation access to Terminal.
 
 Usage:
   python pyomni-gui.py

@@ -1,12 +1,8 @@
 # PyOmniToolbox
 
-[中文版（Chinese）](./README_zh.md)
+[中文版](./README_zh.md) · [Quick start](#quick-start) · [Script list](#script-list)
 
-**GitHub**: https://github.com/BH2WFR/PersonalScripts
-
-**License: GPL v3**
-
-**A collection of cross-platform scripts for everyday use**, covering PDF processing, file management, video downloads and system maintenance. Most scripts run on the command line. Some have a graphical interface.
+PyOmniToolbox is a collection of everyday tools for Windows, macOS and Linux. Use it to edit PDFs, organize files in batches, download videos and troubleshoot system problems. Browse tools by category in the graphical launcher or run them by name in a terminal.
 
 **Highlights** (key features in bold, see the [full script list](#script-list))
 
@@ -76,330 +72,285 @@
 > - **Productivity tools**
 >   - **Screen overlays** with solid blocks to hide subtitles or hollow frames to guide reading
 
-Most scripts accept interactive input or command-line arguments. Run `python <script-name>.py --help` for usage details.
+## Quick start
 
-## Configuration and Launch Guide
+Windows, macOS and Linux all support the [graphical and command-line launchers](#open-a-launcher). Both launchers share your settings, list the tools available on your system and let you add your own script folders.
 
-### Cross-Platform Launchers and Python Runtime
+- **Portable release** — Extract the entire archive for your operating system and [open a launcher](#open-a-launcher). If the archive includes `deps/python/`, you can skip installing Python and the bundled Python packages.
+- **Source download** — Download and extract the source from [GitHub](https://github.com/BH2WFR/PyOmniToolbox), then install the dependencies below. Keep the project directory intact. Individual scripts may not run on their own.
 
-Windows, macOS and Linux all support the [GUI and command-line launchers](#using-the-launcher). Both share a configuration, identify tools available on your platform and let you add your own script directories. Tools request elevated privileges when needed.
+### Conda and Python environments
 
-Releases can include a portable Python runtime and project dependencies. The launch scripts look for Python in `deps/python/` first, then in Conda, then on `PATH`. Conda defaults to `base`. Set a different environment name in `~/.config/PyOmniToolbox/conda-env.txt`.
+- Use **Python 3.13 or later**. If you do not have Conda installed, we recommend **Miniconda**, which takes up less disk space than Anaconda.
+- The launchers look for the portable Python in `deps/python/` first, then Conda, then Python on your `PATH`. Conda defaults to `base`. To use another environment, put its name in `~/.config/PyOmniToolbox/conda-env.txt` and replace `base` in the commands below with that name.
+- **Required launcher packages** — Both launchers need `PyYAML` and `pathspec`. The graphical launcher also needs `PySide6` and `filelock`, plus `pywin32` on Windows.
+- See the [script list](#script-list) for the Python packages and external programs required by each tool.
 
-### Dependencies and Platform Setup
+Open a terminal in the project directory to **install the Python dependencies for both launchers and all public tools** in one step.
 
-- **Conda and Python environments:**
+```sh
+conda run -n base python -m pip install -r requirements.txt
+```
 
-  - If Conda is not installed, **Miniconda is recommended** because it is much smaller than Anaconda.
+If you use Python from your `PATH`, run `python -m pip install -r requirements.txt` in that environment.
 
-  - Python **3.13+** is required.
+### Package a portable Python environment (optional)
 
-  - Required Python packages:
+To take the toolbox and its Python environment to another computer on the same platform, clone the project with Git. Creating an archive requires a Git working tree. The source ZIP lacks the Git metadata needed for packaging.
 
-    - **Launcher dependencies (required):**
+```sh
+git clone https://github.com/BH2WFR/PyOmniToolbox.git
+cd PyOmniToolbox
+```
 
-      Both launchers require `PyYAML` and `pathspec`. The GUI launcher also requires `PySide6` and `filelock`, plus `pywin32` on Windows.
+Install the Python dependencies listed above and make sure you can run `git` and `uv` from a terminal. Run the following command in the project directory to open the packaging menu. The first build usually needs an internet connection to download Python and its packages.
 
-    - See the [Script List](#script-list) for each tool's dependencies.
+```sh
+conda run --no-capture-output -n base python package-project.py
+```
 
-  - **Install Python dependencies for the launcher and all public tools.**
+- `build-runtime` creates the portable Python environment or updates dependencies in place under `deps/python/`.
+- `package` checks the environment, updates dependencies as needed and writes an archive for the current platform to `BUILD/`. Add `--with-resources` to include local tools and OCR models.
+- If you already have a portable environment, you can run the packaging script with the Python in `deps/python/`. To rebuild Python and all dependencies from scratch before packaging, use `conda run -n base python package-project.py package --refresh`.
 
-    ```sh
-    conda run -n base python -m pip install -r requirements.txt
-    ```
+### Platform setup
 
-    `requirements-internal.txt` is for internal project use only.
+#### Windows
 
-- **Optional portable Python environment.** To build a release, install the project requirements and make Git and uv available on PATH. Open the menu from the project root:
+- **Windows 10 or later is required.** We recommend installing **PowerShell 7** separately. Some tools cannot run with the built-in Windows PowerShell 5.1.
+- Use **Scoop** for command-line tools and **WinGet** for graphical applications.
 
-  ```sh
-  conda run --no-capture-output -n base python package-project.py
+  > A package manager saves you the trouble of downloading individual executables and editing `PATH` for each one. It also makes it easier to check for and install updates.
+
+- The `[SUDO]` marker means the tool needs administrator privileges. **We recommend installing [gsudo](https://github.com/gerardog/gsudo)** to continue working in the same terminal after elevation. Command-line tools try `gsudo` first, then Windows sudo in inline mode, then the system UAC prompt.
+
+  ```powershell
+  scoop install gsudo
   ```
 
-  You can also use the Python in `deps/python/` to run either command. `build-runtime` updates dependencies in place. `package` checks the runtime, updates it if needed and creates the archive in `BUILD/`. Use Conda Python with `package --refresh` to rebuild CPython and all dependencies before packaging. Add `--with-resources` to include local tools and OCR models.
+- To run Bash scripts, install **Git for Windows**. The launcher locates Git Bash through the `git` command, so make sure you can run it from a terminal.
 
-- **Windows:**
+#### macOS
 
-  - **Only Windows 10 and later are supported.** Throughout this document, `Windows` refers to Windows 10 or later.
+- Use **Homebrew** to install command-line tools (formulae) and graphical applications (casks).
+- Some tools, such as `display-manager`, require a Mac with Apple silicon.
+- Command-line tools use `sudo` in Terminal, even when opened from the graphical launcher. Graphical tools and the launcher use a system dialog for administrator privileges.
+- If macOS asks to let the graphical launcher control Terminal when starting a command-line tool, allow it. Manage separate permissions such as Microphone, Screen Recording and Accessibility in System Settings → Privacy & Security.
 
-  - Use **Scoop** to install command-line tools and **WinGet** to install GUI applications.
+#### Linux
 
-    > **Manually downloading executables and managing command-line tools through `PATH` is strongly discouraged.**
-    > Package managers save considerable setup time and can check for updates automatically.
+- Install external tools with your distribution’s package manager, such as **APT** on Debian and Ubuntu.
+- Without a graphical desktop, the launchers hide graphical applications, screenshot tools and other scripts that need a desktop session.
+- Some keyboard and screenshot tools require X11. On Wayland, the command-line launcher hides them and the graphical launcher shows them in gray.
 
-  - **PowerShell 7** is recommended instead of the built-in Windows PowerShell 5.
+### Install external tools and set PATH
 
-  - Scripts marked `[SUDO]` require administrator privileges on Windows. Windows first tries `gsudo`, then Windows sudo in inline mode, and finally the system UAC prompt. You can install [gsudo](https://github.com/gerardog/gsudo) with `scoop install gsudo`.
+Check the third column of the [script list](#script-list) and use your package manager to install the external programs you need. If you prefer a graphical interface, [UniGetUI](https://github.com/Devolutions/UniGetUI) lets you find, install and update software managed by Scoop and WinGet on Windows or Homebrew on macOS.
 
-  - For Bash support, **install Git**. At startup, the launcher derives the Git Bash path from the location of the `git` command.
+**The following commands are examples.** Choose the command for your system and keep only the packages you need before running it. Linux package names and repositories may vary by distribution and release.
 
-    - A future version may also search for Bash through Cygwin and prefer it over Git Bash.
+```sh
+# Windows (Scoop)
+scoop install ffmpeg yt-dlp aria2 smartmontools ghostscript
 
-- **macOS:**
+# macOS (Homebrew)
+brew install ffmpeg yt-dlp aria2 smartmontools ghostscript
 
-  - Use **Homebrew** to install command-line tools (formulae) and GUI applications (casks).
-  - Some tools, such as `macos/display-manager`, support only Macs with Apple Silicon processors.
+# Debian / Ubuntu (APT)
+sudo apt install ffmpeg yt-dlp aria2 smartmontools ghostscript
+```
 
-- **Linux:**
+For read-write access to NTFS partitions on macOS, also install macFUSE and `ntfs-3g-mac` from the third-party [gromgit/fuse tap](https://github.com/gromgit/homebrew-fuse).
 
-  - On headless Linux systems, the launcher hides tools that require a graphical session, including GUI applications and screenshot tools.
-  - Some keyboard-hook and screenshot tools require X11. On Wayland, the command-line launcher hides these tools and the GUI launcher shows them in gray.
+```sh
+brew install --cask macfuse
+brew install gromgit/fuse/ntfs-3g-mac
+```
 
-- **Other:**
+- **Add the project directory to `PATH`** so you can run `pyomni.ps1` or `pyomni.sh` from any directory. Choose the folder containing both scripts.
+- If you install a program manually, add **the directory containing its executable** to `PATH`. For example, for `C:\Tools\ffmpeg\bin\ffmpeg.exe`, add `C:\Tools\ffmpeg\bin`. Open a new terminal and run `ffmpeg -version` to check the installation.
 
-  - [**UniGetUI**](https://github.com/Devolutions/UniGetUI) is recommended for managing system package managers through a graphical interface. It makes software installed through package managers easy to find, install, and upgrade, and supports Scoop/WinGet on Windows and Homebrew on macOS.
-  - If a script's purpose or implementation is unclear, use an AI coding agent to help you understand and operate it.
+### Open a launcher
 
-- **Environment variables:**
+Open either launcher from the source directory or the extracted portable release.
 
-  - **Add this project directory to the `PATH` environment variable** so that the launcher can be started directly with `pyomni.ps1` or `pyomni.sh`.
-  - See the launcher section below for personal launcher settings.
-
-- **Command-line tools and Python libraries required by individual scripts:**
-
-  - See the tables in [Script List](#script-list). Install the listed command-line tools and Python libraries through a **package manager** where possible.
-
-    **Reference installation commands (examples only; do not copy and run them blindly):**
-
-    ```sh
-    # Windows (Scoop)
-    scoop install ffmpeg yt-dlp aria2 smartmontools ghostscript
-    
-    # macOS (Homebrew)
-    brew install ffmpeg yt-dlp aria2 smartmontools ghostscript ntfs-3g
-    brew install --cask macfuse
-    
-    # Linux (APT): commands may differ by distribution and release, and custom repositories may be required
-    sudo apt install ffmpeg yt-dlp aria2 smartmontools ghostscript
-    ```
-
-### Project Structure
-
-Core utility package: `utils/` — shared console, environment, system, path, interaction, PDF and model-API helpers, re-exported through `utils/__init__.py`. PDF and GUI dependencies load only when needed.
-
-- **All utility scripts** are stored under **`./tools/`**, including `./tools/network`, `./tools/multimedia`, and `./tools/windows`.
-
-  - Omit the `tools` level when searching for or launching a script. For example, launch `./tools/network/rclone-sync.py` as `network/rclone-sync.py` or `rclone-sync`.
-
-- Every Python script **depends on the shared `./utils` package**, which provides interactive text and path input, interactive menus, path handling, privilege elevation, dependency checks, ANSI escape-code colors, and other shared functionality.
-
-  > **Do not copy a utility script out of the project and run it by itself.** It will fail because the dependencies in `utils` cannot be found.
-
-- After editing a PySide6 form in Qt Creator, run `conda run -n base python _pyside6_uic.py` from the repository root. It compiles every `.ui` file under `launcher/` and `tools/` into a `ui_<name>.py` module in the same directory. Commit the edited form and its generated module together.
-
-### Using the Launcher
-
-Use the commands or shortcuts below from the project directory or an extracted release.
-
-| Platform | GUI launcher | Command-line launcher |
+| System | Graphical launcher | Command-line launcher |
 | --- | --- | --- |
-| Windows | Double-click `pyomni-gui.bat` or run `.\pyomni-gui.ps1` in PowerShell | Double-click `pyomni.bat` or run `.\pyomni.ps1` in PowerShell |
-| macOS | Double-click `pyomni-gui.command` in Finder or run `./pyomni-gui.sh` in Terminal | Double-click `pyomni.command` in Finder or run `./pyomni.sh` in Terminal |
-| Linux | Run `./pyomni-gui.sh` in a desktop session | Run `./pyomni.sh` in a terminal |
+| Windows 10 or later | Double-click `pyomni-gui.bat` or run `.\pyomni-gui.ps1` in PowerShell | Double-click `pyomni.bat` or run `.\pyomni.ps1` in PowerShell |
+| macOS | Double-click `pyomni-gui.command` in Finder or run `./pyomni-gui.sh` in Terminal | Double-click `pyomni.command` or run `./pyomni.sh` in Terminal |
+| Linux | Run `./pyomni-gui.sh` in a desktop session | Run `./pyomni.sh` |
 
-#### GUI Launcher `pyomni-gui.py`
+**Graphical launcher** — Double-click a tool to run it. Enter any options in **Arguments**, enclosing paths that contain spaces in double quotes. Tools marked `[SUDO]` require administrator privileges. Choose **Run Elevated** for these tools.
 
-Double-click a script or select it and press **Enter**. Choose **Run Elevated** to run as administrator. In **Arguments**, enclose paths containing spaces in double quotes.
+**Command-line launcher** — Enter a number or tool name followed by any arguments and press <kbd>Enter</kbd>. Try `http-server --help` to see the available options. If two tools share a name, include the category, as in `windows/privacy-cleaner` or `macos/privacy-cleaner`.
 
-#### Command-Line Launcher `pyomni.py`
-
-With no arguments, the launcher lists the tools available for your operating system, architecture, and desktop session. Enter a number or script name to run a tool. You can include arguments in the same input, such as `15 --help`. If you know the script name, supply it directly on the command line. The launcher passes the remaining arguments through to the tool.
+You can also run commands directly from the project directory.
 
 | Task | Windows PowerShell | macOS / Linux |
 | --- | --- | --- |
 | List available tools | `.\pyomni.ps1 --list` | `./pyomni.sh --list` |
 | Show help for a tool | `.\pyomni.ps1 http-server --help` | `./pyomni.sh http-server --help` |
-| Serve the current directory on localhost | `.\pyomni.ps1 http-server . --bind 127.0.0.1 --port 8080` | `./pyomni.sh http-server . --bind 127.0.0.1 --port 8080` |
+| Preview the current directory on this computer only | `.\pyomni.ps1 http-server . --bind 127.0.0.1 --port 8080` | `./pyomni.sh http-server . --bind 127.0.0.1 --port 8080` |
 
-You can omit directories and file extensions. For example, `http-server` and `network/http-server.py` select the same tool. If several scripts match, the launcher lists them so you can choose one. To narrow the search, prefix the name with `@0:` for the main script directory, `@1:` for the first additional group, or `@test:` for the test group when enabled. Run `python pyomni.py --env-info --list` to inspect the interpreter and shell environment.
+Open `http://127.0.0.1:8080/` in your browser to see the preview. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> in the terminal to stop the server.
 
-#### Shared Launcher Configuration
+### Usage tips
 
-If `~/.config/PyOmniToolbox/` is absent, either launcher copies the entire `~/.config/PersonalScripts/` directory when available and reports both paths in the console. The original stays intact. An existing destination, even an empty one, always takes precedence.
-
-Both launchers read tool directories, platform filters, and GUI and elevation markers from [launcher-config.yaml](./launcher-config.yaml). Put personal overrides in `~/.config/PyOmniToolbox/launcher-config.patch.yaml`. Use `category-aliases` to list a tool under additional GUI tabs that correspond to existing directory categories.
-
-`tools/private/` is an optional, independent, closed-source repository for personal tools. It is excluded from the main repository and release archives. Both launchers work without it. When present, its `README.md` and `requirements.txt` describe those tools and their dependencies.
-
-If `tools/private/launcher-config-private.yaml` exists, both launchers merge its `ignore-list`, `gui-tools-list`, `elevation-needed-list`, `extra-env-paths`, `category-aliases` and `keep-terminal-after-exit` before applying personal overrides. Private lists extend the project lists. Script paths start with `private/` relative to `tools/`. Relative paths in `extra-env-paths` use the project root.
-
-For command-line tools listed in `keep-terminal-after-exit`, the GUI launcher keeps the final output visible until you press Enter. List each tool by its path relative to the script root, for example `filesystem/disk-inventory.py`.
-
-To include your own script directories, add them to the `additional-paths` list in `~/.config/PyOmniToolbox/launcher.yaml`. Relative paths are resolved from the project root. Each additional directory appears as **Additional [N]**. The test group is disabled by default. Set `launcher.test.enabled` to `true` in your personal overrides to show **Test**.
-
-### Other Features
-
-- **Interactive input:**
-
-  - End multiline input with EOF (Windows: `Ctrl+Z`, then `Enter`; Linux/macOS: `Ctrl+D`).
-  - **Path input expands environment variables** (`$VAR`/`${VAR}` on Linux/macOS and `%VAR%` on Windows).
-    Only defined variables are expanded; undefined variables remain unchanged.
-
-  - Multiple-path prompts support glob patterns (`*`/`?`/`[abc]`) for batch matching.
-    Patterns with no matches are treated as literal paths.
-
-- **Application settings**
-
-  Some scripts read and save their settings as `*.yaml` files in `~/.config/PyOmniToolbox/`.
-
-  On Linux and macOS, tools you start with `sudo` from your own account still use that directory in your home folder. Only a direct root login uses root's configuration directory (typically `/root/.config/PyOmniToolbox` on Linux).
-
----
+- If you are unsure what a tool does, run `tool-name --help` in the command-line launcher. You can also ask an AI assistant to explain the script and its usage.
+- If a Python package still appears to be missing after installation, run `.\pyomni.ps1 --env-info --list` on Windows or `./pyomni.sh --env-info --list` on macOS or Linux to check which Python environment the launcher is using.
+- To finish multiline input on Windows, press <kbd>Ctrl</kbd>+<kbd>Z</kbd> and then <kbd>Enter</kbd>. On macOS and Linux, press <kbd>Ctrl</kbd>+<kbd>D</kbd>.
+- Path prompts accept environment variables such as `%USERPROFILE%` on Windows or `$HOME` on macOS and Linux. Prompts for multiple paths also accept wildcards such as `*.pdf`.
+- Personal settings are stored in `~/.config/PyOmniToolbox/`. To include your own script folders in the launchers, add their paths to the `additional-paths` list in `launcher.yaml` in that directory.
 
 ## Script List
 
-### PDF Tools
+Enter a name from the first column in the command-line launcher to run a tool. Tools marked **(GUI)** in the second column open a graphical window. The portable release and `requirements.txt` cover the Python packages for most tools. For external programs, see [Install external tools and set PATH](#install-external-tools-and-set-path).
 
-These tools support password-protected input and save new PDFs without password,
-editing restrictions, or PDF/A identification. Source files are retained.
+### PDF tools
 
-| Script | Description | Requirements |
-|------|------|------|
-| [`tools/document-processing/ghostscript-pdf-compressor.py`](tools/document-processing/ghostscript-pdf-compressor.py) | **PDF compressor** based on Ghostscript:<br />Compresses PDFs with standard or custom resolution and quality settings, including password-protected input. | `ghostscript`<br />**Python pkg:** `PyMuPDF` |
-| [`tools/document-processing/pdf-compressor.py`](tools/document-processing/pdf-compressor.py) | **(GUI) Batch PDF compressor**<br />Downsample scans and photos while keeping binary images one-bit, text searchable and graphics scalable. Optionally limit gray and color depth separately, apply dithering or convert photos to grayscale. | **Python pkgs:** `PySide6`, `PyMuPDF`, `Pillow`, `numpy`, `pypdf`, `PyYAML`<br />Optional `libtiff`, `OpenJPEG`, `jbig2enc` |
-| [`tools/document-processing/pdf-font-replacer.py`](tools/document-processing/pdf-font-replacer.py) | **(GUI) PDF font and text-color replacement**<br />Replace text fonts and colors throughout a PDF while preserving layout and line spacing. | **Python pkgs:** `PySide6`, `PyMuPDF`, `fonttools`, `tqdm` |
-| [`tools/document-processing/image-to-text-and-formula.py`](tools/document-processing/image-to-text-and-formula.py) | **(GUI) Image to Text and Formula**<br />Run offline OCR on text or individual formulas in local files and clipboard images, singly or in batches. A vision API can transcribe screenshots containing text and formulas to Markdown or LaTeX, with separate conversations for text and formula recognition. | **Python pkgs:** `PySide6`, `Pillow`, `PyMuPDF`, `rapidocr`, `onnxruntime`, `numpy`, `opencv-python`, `litellm`, `openai`, `httpx`, `truststore`, `markdown-it-py`<br />**Optional Python pkgs:** `paddlepaddle` (CPU) and `tokenizers` (offline LaTeX)<br />**Optional components:** `LaTeX_OCR_rec` model (offline LaTeX), Qt WebEngine and local MathJax 2 assets (preview) |
-| [`tools/document-processing/pdf-ocr.py`](tools/document-processing/pdf-ocr.py) | **(GUI) Local OCR for scanned PDFs** adds a compact, searchable layer for paragraph and whole-page copying. It can clear old OCR and deskew scans automatically or with a manual angle for each page. | **Python pkgs:** `PySide6`, `PyMuPDF`, `pypdf`, `Pillow`, `fonttools`, `rapidocr>=3.10,<4`, `onnxruntime`, `numpy`, OpenCV; extension languages require model downloads. |
-| [`tools/document-processing/pdf-binarizer.py`](tools/document-processing/pdf-binarizer.py) | **(GUI) Scanned PDF binarization and compression**<br />Binarize scans or downsample and recompress existing one-bit images while preserving deskew corrections and searchable OCR text. Reuse shared scans, optionally trim off-page pixels and process illustrations, shaded text and vectors separately. | **Python pkgs:** `PySide6`, `PyMuPDF`, `pypdf`, `Pillow`, `numpy`, `opencv-python`, `tqdm`, `PyYAML`, `cryptography`<br />Optional `libtiff` (Group 4), `jbig2enc` (lossless JBIG2) |
-| [`tools/document-processing/pdf-rasterizer.py`](tools/document-processing/pdf-rasterizer.py) | **(GUI) PDF page rasterizer**<br />Render each PDF page as a single bitmap, even for complex layouts with text, vector graphics and images. | **Python pkgs:** `PySide6`, `PyMuPDF`, `Pillow` (optional libtiff for Group 4), `PyYAML` |
-| [`tools/document-processing/pdf-decryptor.py`](tools/document-processing/pdf-decryptor.py) | **(GUI) Batch PDF decryptor**<br />Remove encryption, editing restrictions and PDF/A identification from PDFs. | **Python pkgs:** `PyMuPDF`, `PySide6`, `PyYAML` |
-| [`tools/document-processing/pdf-metadata-editor.py`](tools/document-processing/pdf-metadata-editor.py) | **(GUI) PDF properties, custom fields and XMP metadata editor**<br />Save a copy with optional PDF/A identification, permission restrictions or an opening password. | **Python pkgs:** `PySide6`, `PyMuPDF`, `PyYAML` |
-| [`tools/document-processing/pdf-bookmark-editor.py`](tools/document-processing/pdf-bookmark-editor.py) | **(GUI) Scanned PDF table-of-contents recognition, bookmark and page-label editor**<br />Select a table-of-contents region and use a cloud or local vision model to read it page by page and add the entries as PDF bookmarks. Edit **page labels** and the bookmark tree. | **Python pkgs:** `PySide6`, `PyMuPDF`, `PyYAML` |
-| [`tools/document-processing/pdf-page-splitter.py`](tools/document-processing/pdf-page-splitter.py) | **(GUI) Scanned PDF page splitter**<br />Split double-page scans into individual pages. | **Python pkgs:** `PySide6`, `PyMuPDF`, `tqdm` |
-| [`tools/document-processing/document-screenshot.py`](tools/document-processing/document-screenshot.py) | **(GUI) Automatic page turning and screenshots**<br />Turn pages automatically and save screenshots of a selected screen region.<br />Avoid using this tool to bypass copyright protection. The project accepts no responsibility for disputes arising from such use. | **Windows/macOS/Linux X11**; Wayland is not supported<br />macOS: Accessibility, Input Monitoring and Screen Recording permissions<br />**Python pkgs:** `mss`, `pynput`, `Pillow` |
+If a PDF requires a password, enter it when prompted. Most tools save a new file and keep the original. Check the output settings if you need encryption, editing restrictions or PDF/A identification.
 
-### Video Download
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`ghostscript-pdf-compressor`](tools/document-processing/ghostscript-pdf-compressor.py) | **Ghostscript PDF compressor**<br />Reduce PDF file size with Ghostscript using the Ebook preset or your own settings for image resolution and compression quality. | **Python packages**: `PyMuPDF`<br />**Required tools**: `ghostscript` |
+| [`pdf-compressor`](tools/document-processing/pdf-compressor.py) | **(GUI) Batch PDF compressor** (Similar in purpose to the tool above, but independent of it)<br />Downsample bitmap images to the target DPI and compress other PDF resources to minimize file size. Set separate bit depth limits for grayscale and color images, choose whether to apply dithering when reducing bit depth, or convert photos to grayscale. Text and vector graphics remain unchanged. | **Python packages**: `PySide6`, `PyMuPDF>=1.28`, `Pillow`, `numpy`, `pypdf>=6`, `PyYAML`<br />**Required tools**: `libtiff`, `OpenJPEG`, `jbig2enc` (optional) |
+| [`pdf-font-replacer`](tools/document-processing/pdf-font-replacer.py) | **(GUI) PDF font and text-color replacement**<br />Replace text fonts and colors throughout a PDF while preserving layout and line spacing. | **Python packages**: `PySide6`, `PyMuPDF>=1.28`, `fonttools`, `tqdm`, `PyYAML`, `cryptography` |
+| [`image-to-text-and-formula`](tools/document-processing/image-to-text-and-formula.py) | **(GUI) Image text and formula recognition (OCR)**<br />1. Use a local OCR engine for **text recognition** in images from files or the clipboard.<br /><br />2. Use a vision model such as `deepseek-flash` via an API to recognize **formulas and text with complex layouts**. You can **convert formulas in screenshots into LaTeX expressions** or turn screenshots containing both text and images into Markdown or LaTeX while preserving as much of the original layout and notation as possible. | **Python packages**: `PySide6`, `Pillow`, `PyMuPDF`, `rapidocr`, `onnxruntime`, `numpy`, `opencv-python`, `litellm`, `openai`, `httpx`, `truststore`, `markdown-it-py`. Offline formula recognition also needs `paddlepaddle` (CPU) and `tokenizers`<br />**Required tools**: `LaTeX_OCR_rec` for offline formulas, Qt WebEngine and MathJax 2 for previews, a local or cloud vision model for API recognition |
+| [`pdf-ocr`](tools/document-processing/pdf-ocr.py) | **(GUI) Local OCR and page deskewing for scanned PDFs**<br />1. Detect paragraphs in a scanned PDF, recognize the text and add a hidden text layer. You can also remove an existing OCR text layer.<br />2. **Straighten tilted pages** automatically during OCR or adjust the angle manually for each page. | **Python packages**: `PySide6`, `PyMuPDF>=1.28`, `fonttools`, `rapidocr>=3.10,<4`, `onnxruntime`, `opencv-python`, `numpy`, `Pillow`, `pypdf>=6`, `PyYAML`, `httpx`, `cryptography` |
+| [`pdf-binarizer`](tools/document-processing/pdf-binarizer.py) | **(GUI) Binarization and maximum compression for scanned PDFs**<br />1. **Convert images in a PDF to black and white** for **maximum compression of scanned PDFs**. Adjust the DPI and apply **sharpening** to **improve scan clarity**.<br />2. The tool can **automatically draw boxes around detected illustrations and colored text**. Choose how to process each region. You can preserve grayscale or color to **keep illustrations and colored text legible after binarization**.<br />3. Choose separately whether to convert vector graphics to black and white. | **Python packages**: `PySide6`, `PyMuPDF>=1.28`, `pypdf>=6`, `Pillow`, `numpy`, `opencv-python`, `tqdm`, `PyYAML`, `cryptography`<br />**Required tools**: Optional `libtiff` (Group 4) and `jbig2enc` (lossless JBIG2) |
+| [`pdf-rasterizer`](tools/document-processing/pdf-rasterizer.py) | **(GUI) PDF page rasterizer**<br />Render each PDF page as a single bitmap, even for complex layouts with text, vector graphics and images. | **Python packages**: `PySide6`, `PyMuPDF>=1.28`, `Pillow`, `PyYAML`<br />**Required tools**: `libtiff` (optional for Group 4 compression) |
+| [`pdf-decryptor`](tools/document-processing/pdf-decryptor.py) | **(GUI) Batch PDF decryptor**<br />Remove encryption, editing restrictions and PDF/A identification from multiple PDFs at once. | **Python packages**: `PyMuPDF`, plus `PySide6` and `PyYAML` for the GUI |
+| [`pdf-metadata-editor`](tools/document-processing/pdf-metadata-editor.py) | **(GUI) PDF metadata editor**<br />1. View and edit a PDF’s title, author, custom fields and XMP metadata.<br />2. When saving a copy, set a password to open the file, restrict editing or add PDF/A identification. | **Python packages**: `PySide6`, `PyMuPDF>=1.28`, `PyYAML` |
+| [`pdf-bookmark-editor`](tools/document-processing/pdf-bookmark-editor.py) | **(GUI) PDF bookmark and page label editor**<br />1. If a scanned PDF has no bookmarks, select the pages containing its table of contents. A vision model such as `deepseek-flash` can **identify chapters, headings and page numbers on each page of the table of contents and generate nested bookmarks**.<br />2. Edit existing **bookmarks**.<br />3. Edit **page labels** so the page numbers in your PDF reader match those in the book. | **Python packages**: `PySide6`, `PyMuPDF`, `PyYAML`, `cryptography`, `litellm`, `openai`, `httpx`, `truststore`<br />**Required tools**: Local or cloud vision model for table-of-contents recognition |
+| [`pdf-page-splitter`](tools/document-processing/pdf-page-splitter.py) | **(GUI) Scanned PDF page splitter**<br />Split a scan of two facing book pages into separate PDF pages so you can read one page at a time. | **Python packages**: `PySide6`, `PyMuPDF`, `tqdm`, `PyYAML`, `cryptography` |
+| [`document-screenshot`](tools/document-processing/document-screenshot.py) | **Automatic document screenshots**<br />Capture the same part of every page in a document viewer. The tool turns pages automatically and saves a screenshot of the selected area for each page. | **Linux requires X11. Wayland is unsupported.**<br />**Python packages**: `mss`, `pynput`, `Pillow`<br />**macOS permissions**: Accessibility for page turns, Input Monitoring for hotkeys and Screen Recording for screenshots |
 
-| Script | Description | Requirements |
-|------|------|------|
-| [`tools/download/bbdown-bilibili-downloader.py`](tools/download/bbdown-bilibili-downloader.py) | **Bilibili video downloader based on BBDown:**<br />(quality/audio only/subtitles/danmaku/multiple APIs)<br />Note: BBDown is no longer maintained; Bilibili downloads will be migrated to yt-dlp later. | `BBDown`, `ffmpeg`, `aria2` (optional) |
-| [`tools/download/yt-dlp-video-downloader.py`](tools/download/yt-dlp-video-downloader.py) | **Video downloader based on yt-dlp:**<br />(quality/audio/subtitles/cookies/playlists) | `yt-dlp`, `ffmpeg`, `deno` (optional) |
-| [`tools/download/yt-dlp-m3u8-downloader.py`](tools/download/yt-dlp-m3u8-downloader.py) | **m3u8/HLS stream downloader based on yt-dlp** | `yt-dlp`, `ffmpeg` |
+### Video downloads
+
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`bbdown-bilibili-downloader`](tools/download/bbdown-bilibili-downloader.py) | **Bilibili video downloader using BBDown**<br />Download single or multi-part Bilibili videos with your choice of quality and download API. Save audio alone or include subtitles and on-screen comments. | **Required tools**: `BBDown`, `ffmpeg` and optionally `aria2` |
+| [`yt-dlp-video-downloader`](tools/download/yt-dlp-video-downloader.py) | **Web video downloader using yt-dlp**<br />Download individual videos or playlists, choose a quality, extract audio and save subtitles. Use browser cookies for sites that require sign-in. | **Required tools**: `yt-dlp`, `ffmpeg` and `deno` for some sites |
+| [`yt-dlp-m3u8-downloader`](tools/download/yt-dlp-m3u8-downloader.py) | **HLS stream downloader using yt-dlp**<br />Download HLS streams from one or more m3u8 playlist URLs and save them as local video files. Customize request headers and output filenames. | **Required tools**: `yt-dlp`, `ffmpeg` |
 
 ### Multimedia
 
-| Script | Description | Requirements |
-|------|------|------|
-| [`tools/multimedia/ffmpeg-video-trimmer.py`](tools/multimedia/ffmpeg-video-trimmer.py) | **Video trimming tool based on FFmpeg:**<br />Note: this trims **by time**; it does not crop the picture. | `ffmpeg` |
-| [`tools/multimedia/audio-recorder.py`](tools/multimedia/audio-recorder.py) | **(GUI) Microphone and system audio recorder:**<br />Record a microphone or stereo system audio directly to WAV or MP3, or record in memory and listen before saving. | **Python packages:** PySide6 ≥ 6.8, NumPy, PyAudioWPatch (Windows), pyobjc-framework-Cocoa (macOS). FFmpeg with `fd` support (`libmp3lame` for MP3). System audio requires PulseAudio-compatible `pactl` and `parec` on Linux, or macOS 13+ with Swift. |
-| [`tools/multimedia/image-cropper.py`](tools/multimedia/image-cropper.py) | **Batch image-cropping tool based on OpenCV:**<br />Crops images to a selected ROI. | **Python pkgs:** `opencv-python`, `numpy` |
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`ffmpeg-video-trimmer`](tools/multimedia/ffmpeg-video-trimmer.py) | **Video trimmer using FFmpeg**<br />Select start and end times to save a clip as a new video file. Trim the beginning or end of a video or keep just a section in the middle. The picture is never cropped. | **Required tools**: `ffmpeg` |
+| [`audio-recorder`](tools/multimedia/audio-recorder.py) | **(GUI) Microphone and system audio recorder**<br />Record **sound from your microphone** or **audio playing on your computer**. Choose the sample rate, channels, encoding quality, file format and how to save the recording. | **System audio on Mac requires macOS 13 or later**<br />**Python packages**: `PySide6>=6.8`, `numpy`, `PyAudioWPatch` (Windows), `pyobjc-framework-Cocoa` (macOS)<br />**Required tools**: `ffmpeg` with `fd` support (`libmp3lame` for MP3). System audio requires `Swift` on macOS or PulseAudio-compatible `pactl` and `parec` on Linux. Selecting a saved file on Linux requires `dbus-send` and a FileManager1 desktop service<br />**macOS permissions**: Microphone for mic input and Screen Recording for system audio |
+| [`image-cropper`](tools/multimedia/image-cropper.py) | **Batch image cropper using OpenCV**<br />Select a crop area once and apply it to every image in a folder, using the same position and dimensions throughout. | **Python packages**: `opencv-python`, `numpy` |
 
-### File System/Disk Mounting
+### Files and disks
 
-| Script | Description | Requirements |
-|------|------|------|
-| [`tools/filesystem/disk-inventory.py`](tools/filesystem/disk-inventory.py) | **Disk and partition inventory:** Shows a device tree with mount points, drive letters, labels, capacities, and full native IDs. | Windows: `pwsh` 7; Linux: `lsblk`; macOS: `diskutil` |
-| [`tools/filesystem/path-in-use.py`](tools/filesystem/path-in-use.py) | **File/directory usage query:** Lists the PIDs and executable paths of processes using a file or directory. Supports recursive directory checks, including drive roots and mount points. | `psutil`;<br />**Elevation required** |
-| [`tools/filesystem/openssl-file-hasher.py`](tools/filesystem/openssl-file-hasher.py) | **File hash calculator based on OpenSSL:**<br />Processes files in batches and supports common algorithms provided by OpenSSL, including `md5` and `sha256`. | `openssl` |
-| [`tools/filesystem/filename-shortener.py`](tools/filesystem/filename-shortener.py) | **Automatic long-filename truncation tool:**<br />Counts the UTF-8 encoded byte length and truncates filenames that exceed a specified limit (143 bytes by default, for compatibility with Synology encrypted-folder limits).<br />Extensions are **preserved**, and collisions receive an automatic `_1`, `_2`, and so on before the extension. | |
-| [`tools/filesystem/file-timestamp-editor.py`](tools/filesystem/file-timestamp-editor.py) | **File and folder timestamp editor**<br />Change creation, modification and access times with optional random jitter. Back up and restore timestamps for all files and folders under a selected directory. | |
-| [`tools/windows/file-permission-repair.py`](tools/windows/file-permission-repair.py) | **Windows only. File and folder permission repair**<br />If the current user cannot access or modify a file or folder **without elevation**, this tool attempts to grant the necessary permissions to that user or to Everyone. Preview or apply changes to wildcard matches, optionally including immediate children or all descendants. | **Windows only**<br />**Python package:** `pywin32`<br />**Elevation required** |
-| [`tools/macos/ntfs-3g-mount-manager.py`](tools/macos/ntfs-3g-mount-manager.py) | **macOS only. Read-write NTFS mounting with ntfs-3g-mac**<br />Scan for NTFS partitions automatically, then mount, unmount or eject them. | **macOS only**<br />**Elevation required**<br />Allow kernel extensions from identified developers in Safe Mode, then install the `macFUSE` kernel extension and the `ntfs-3g-mac` mounting tool. |
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`disk-inventory`](tools/filesystem/disk-inventory.py) | **Disk and partition inventory**<br />View disks and partitions in a tree showing mount points, drive letters, volume labels and capacities. See which partitions belong to each disk and copy the relevant IDs. | **Required tools**: PowerShell 7 on Windows, `lsblk` on Linux, `diskutil` on macOS |
+| [`path-in-use`](tools/filesystem/path-in-use.py) | **File and folder usage finder**<br />If you cannot delete, rename or move a file, find the processes using it and see the ID and executable path of each process. Search recursively through a directory, drive or mount point. | **Python packages**: `psutil`<br />**Required tools**: `lsof` and `sudo` on Linux and macOS<br />**Elevation required** |
+| [`openssl-file-hasher`](tools/filesystem/openssl-file-hasher.py) | **File hash calculator using OpenSSL**<br />Calculate MD5, SHA-256 and other hashes for multiple files to verify downloads or compare file contents. | **Required tools**: `openssl` |
+| [`filename-shortener`](tools/filesystem/filename-shortener.py) | **Batch filename shortener**<br />Shorten filenames in batches using a byte limit you specify. By default, the tool counts bytes in UTF-8 and uses a 143-byte limit to accommodate encrypted shared folders on Synology devices. The tool preserves file extensions and inserts suffixes such as `_1` and `_2` before the extension to avoid name conflicts. | — |
+| [`file-timestamp-editor`](tools/filesystem/file-timestamp-editor.py) | **File and folder timestamp editor**<br />1. Change modification and access times in batches, with optional random time offsets for each file. On Windows, you can also change creation times.<br />2. Back up and restore timestamps for all files and folders under a selected directory. | **Changing creation times requires Windows** |
+| [`file-permission-repair`](tools/windows/file-permission-repair.py) | **File and folder permission repair**<br />If a standard Windows user cannot read or write a file or folder, grant the missing Modify permissions to the current user or Everyone. These include read, write, execute and delete access. Use wildcards and preview changes before applying them to the folder itself, its immediate contents or the entire directory tree. | **Windows only**<br />**Python packages**: `pywin32`<br />**Elevation required** |
+| [`ntfs-3g-mount-manager`](tools/macos/ntfs-3g-mount-manager.py) | **NTFS partition mounting tool**<br />On macOS, use ntfs-3g-mac to **find and mount NTFS partitions with write access**. | **macOS only**<br />**Required tools**: `macFUSE` and `ntfs-3g` (Homebrew package `ntfs-3g-mac`) for read-write access<br />**Elevation required** |
 
-### File System/Symbolic Link Tools
+### Symbolic and hard links
 
-| Script | Description | Requirements |
-| ------ | ----------- | ------------ |
-| [`tools/filesystem/link-creator.py`](tools/filesystem/link-creator.py) | **Symbolic and hard link creator:**<br />Batch-create links to selected files and folders in a destination directory. Supports relative targets, mirroring and conflict handling, plus directory symlinks (SYMLINKD) and junctions on Windows. | **Elevation required** |
-| [`tools/filesystem/link-scanner.py`](tools/filesystem/link-scanner.py) | **Recursive symbolic and hard link scanner:**<br />List links, detect missing targets and cycles, and repair or remove broken links. On Windows, also list directory symlinks and junctions and repair file symlinks that point to directories. |  |
-| [`tools/windows/directory-symlink-repair.py`](tools/windows/directory-symlink-repair.py) | **Windows only.** Convert file symlinks (SYMLINK) that point to directories into **directory symlinks** (SYMLINKD). This repairs inaccessible links created by sync tools that handle file and directory symlinks alike on Linux and Windows. | **Windows only** |
-| [`tools/filesystem/link-utils-gui.py`](tools/filesystem/link-utils-gui.py) | **(GUI) Filesystem link utilities:**<br />Combines the three tools above to create links in batches, find missing targets and cycles, and retarget broken links. On Windows it can also repair directory symlinks that point to files. | **Python package:** `PySide6`. The Windows GUI runs as a standard user and can request elevation for creation and scanning. |
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`link-creator`](tools/filesystem/link-creator.py) | **Symbolic and hard link creator**<br />Choose a destination folder and create links to files or folders in batches. Use relative paths, mirror the directory structure and handle name conflicts. On Windows, you can also create directory symlinks (symlinkd) or junctions. | **Elevation required** |
+| [`link-scanner`](tools/filesystem/link-scanner.py) | **Symbolic and hard link scanner**<br />1. Scan a directory for broken links and circular references. You can delete broken links.<br />2. On Windows, convert file symlinks that point to folders into directory symlinks (symlinkd) while keeping their original targets. | **Link repair may require elevation on Windows** |
+| [`directory-symlink-repair`](tools/windows/directory-symlink-repair.py) | **Windows directory symlink repair**<br />On Windows, convert file symlinks that point to folders into directory symlinks (symlinkd) while keeping their original targets. | **Windows only**<br />**Link repair may require elevation** |
+| [`link-utils-gui`](tools/filesystem/link-utils-gui.py) | **(GUI) Graphical link manager** (Combines the three tools above in one interface)<br />1. Choose a destination folder and create symbolic links to imported files or folders in batches. For files, you can also create hard links.<br />2. Scan a directory for broken links and circular references. Delete broken links or point them to the correct targets.<br />3. On Windows, fix symlinks whose type does not match the target. For example, convert a file symlink that points to a folder into a directory symlink (symlinkd). | **Python packages**: `PySide6`<br />**Required tools**: `dbus-send` and a FileManager1 desktop service to reveal files on Linux<br />**Some file operations may require elevation on Windows** |
 
-### File System/Permission Tools
+### File permissions
 
-| Script | Description | Requirements |
-| ------ | ----------- | ------------ |
-| [`tools/filesystem/executable-bit-setter.sh`](tools/filesystem/executable-bit-setter.sh) | **Linux/macOS only. Batch executable permissions for scripts**<br />Find files recursively by extension (default: `.py` and `.sh`) and apply `chmod +x`. | **Linux/macOS**<br />**Elevation required** |
-| [`tools/filesystem/git-executable-bit-setter.ps1`](tools/filesystem/git-executable-bit-setter.ps1) | **Windows only. Batch executable permissions for scripts in Git**<br />Apply `git update-index --chmod=+x` to staged `.py` and `.sh` files so they are executable when cloned on Linux or macOS. | **Windows**<br />`git` |
-| [`tools/macos/quarantine-remover.py`](tools/macos/quarantine-remover.py) | **macOS only**, a tool for **removing `quarantine` and `provenance` attributes from files in batches**, based on the `xattr` command. | **macOS only** |
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`executable-bit-setter`](tools/filesystem/executable-bit-setter.sh) | **Batch executable permissions for scripts**<br />On Linux and macOS, search folders recursively for scripts by extension (`.py` and `.sh` by default) and make them executable so they can run directly from the terminal. | **Linux / macOS only**<br />**Required tools**: `Bash`, `chmod`<br />**Elevation required** |
+| [`git-executable-bit-setter`](tools/filesystem/git-executable-bit-setter.ps1) | **Batch executable permissions in Git**<br />Mark staged `.py` and `.sh` files as executable from Windows. After the commit, Linux and macOS users can run the scripts directly without applying `chmod +x` to each file. | **Windows only**<br />**Required tools**: `PowerShell`, `git` |
+| [`quarantine-remover`](tools/macos/quarantine-remover.py) | **File quarantine attribute remover**<br />On macOS, remove the `quarantine` and `provenance` attributes from batches of trusted applications, installers and archives flagged after download. | **macOS only**<br />**Required tools**: `xattr` (built in) |
 
-### Network Tools
+### Network tools
 
-| Script | Description | Requirements |
-|------|------|------|
-| [`tools/network/tailscale-refresh-routes.py`](tools/network/tailscale-refresh-routes.py) | **Tailscale subnet-route restart tool:**<br />Restores subnet routing on macOS when it stops working after a device returns home and then leaves again. | `tailscale` |
-| [`tools/network/rclone-sync.py`](tools/network/rclone-sync.py) | **Manual rclone task runner with personal YAML configurations**<br />Use reusable profiles and machine-specific subtasks to sync, copy, move or compare file and directory pairs across cloud storage and USB drives. Locate removable drives by volume label. | `rclone`<br />**Python pkg:** `PyYAML`<br />Volume discovery: Windows `pwsh` 7; Linux `lsblk`; macOS `diskutil` |
-| [`tools/network/network-info-uploader.py`](tools/network/network-info-uploader.py) | **Local network-interface information collector and uploader:**<br />Collects local IP addresses and other interface details from `ipconfig` or `ip addr` and uploads them to S3 for remote access using the connection settings and encrypted credentials in the `upload-ipaddress` section of the user's `config.yaml`.<br />A future revision is planned to update dynamic DNS (DDNS) records directly. | **Python pkg:** `boto3` |
-| [`tools/windows/firewall-app-blocker.py`](tools/windows/firewall-app-blocker.py) | **Windows only. Firewall rules for blocking network access by `.exe` and `.com` files**<br />**Recursively find executables under a selected path**, then add blocking rules or remove them to restore access. | **Windows only**<br />**Elevation required** |
-| [`tools/network/http-server.py`](tools/network/http-server.py) | **Local HTTP server:** Serves files from a local directory or hosts a website containing `index.html`. | |
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`tailscale-refresh-routes`](tools/network/tailscale-refresh-routes.py) | **Tailscale subnet route recovery**<br />If you lose access to remote subnets after switching networks, turn acceptance of Tailscale subnet routes off and back on. Subnet access pauses briefly during the change. | **Required tools**: `tailscale` |
+| [`rclone-sync`](tools/network/rclone-sync.py) | **Interactive rclone task runner**<br />Sync, copy, move or compare multiple file and folder pairs across local disks, removable drives and cloud storage. Reuse [YAML task profiles](tools/network/rclone-sync-schema-sample.yaml) for machine-specific tasks, two-way sync and drive lookup by volume label. | **Python packages**: `PyYAML`, plus `cryptography` for encrypted settings<br />**Required tools**: `rclone`. Volume lookup needs PowerShell 7 on Windows, `lsblk` on Linux or `diskutil` on macOS |
+| [`network-info-uploader`](tools/network/network-info-uploader.py) | **Network information uploader**<br />Upload this computer’s IP addresses and other network interface details to an S3-compatible bucket so you can look them up remotely. Enter the connection settings in the `upload-ipaddress` section of your `config.yaml`. | **Python packages**: `boto3`, `PyYAML`, `cryptography`<br />**Required tools**: `ipconfig`, `ip` or `ifconfig` depending on the operating system |
+| [`firewall-app-blocker`](tools/windows/firewall-app-blocker.py) | **Application firewall rule manager**<br />On Windows, block network access for a single program or find and block `.exe` and `.com` files throughout a folder tree. Block outgoing connections alone or both directions, and remove rules to restore access. | **Windows only**<br />**Required tools**: PowerShell with the `NetSecurity` module<br />**Elevation required** |
+| [`http-server`](tools/network/http-server.py) | **Local HTTP file and web server**<br />Share a folder over a local network or preview a website containing `index.html` in a browser. Choose the listening address and port, or use `--bind 127.0.0.1` to restrict access to your own computer. | — |
+| [`network-repair`](tools/windows/network-repair.py) | **Windows network diagnostics and repair**<br />On Windows, test connectivity, renew DHCP leases, inspect or reset the WinHTTP proxy, or reset the network stack. A network reset can affect static IP and DNS settings and may require a restart. | **Windows only**<br />**Required tools**: PowerShell 7 for network diagnostics<br />**Elevation required** |
 
 ### Open With
 
-| Script | Description | Requirements |
-| ------ | ----------- | ------------ |
-| [`tools/windows/file-association-manager.py`](tools/windows/file-association-manager.py) | **Windows only. Register an executable as an Open With handler**<br />Associate selected file extensions with an application, including portable applications. | **Windows only**<br />**Elevation required** |
-| [`tools/others/script-to-app.py`](tools/others/script-to-app.py) | **App-style launchers for Python scripts**<br />Launch an existing script in a chosen Conda environment without packaging it. Create a `.cmd` launcher on Windows, a movable or renameable app on macOS, or a Linux file handler for selected MIME types or all files. | **Desktop environment required**<br />Linux requires Bash and a desktop terminal (`desktop-file-utils` optional).<br />**Elevation required on all platforms** |
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`file-association-manager`](tools/windows/file-association-manager.py) | **Open With manager**<br />On Windows, view, add or remove applications in the Open With list for a file extension. Register the executable of a portable app that did not set up its own file associations. | **Windows only**<br />**Elevation required** |
+| [`script-to-app`](tools/others/script-to-app.py) | **App launchers for Python scripts**<br />Create an Open With entry for a script using a `.cmd` launcher on Windows, an `.app` on macOS or a desktop entry for selected MIME types on Linux. You can select a Python interpreter or Conda environment, and must keep the script and that environment installed. | **Linux requires an X11 or Wayland desktop**<br />**Required tools**: The selected Python environment. macOS needs `osacompile` and Terminal. Linux needs `Bash` and a desktop terminal, with optional `desktop-file-utils`<br />**Elevation required** |
 
-### Keyboard and Text
+### Keyboard and text
 
-| Script | Description | Requirements |
-| ------ | ----------- | ------------ |
-| [`tools/input-and-text/auto-typer.py`](tools/input-and-text/auto-typer.py) | **(GUI) Auto Typer** simulates typing to enter clipboard or manually edited text into the foreground window one character at a time.<br />It uses simulated keystrokes to mimic pasting in **web VNC sessions without paste support**.<br />It sends ASCII characters as simulated keystrokes and attempts to send other characters as system Unicode events. | **Windows/macOS only**<br />**Python package:** `PySide6`.<br />macOS also requires `pyobjc-framework-Cocoa`, `pyobjc-framework-Quartz` and Accessibility permission.<br />**Elevation required on Windows only** |
-| [`tools/input-and-text/screen-keyboard.py`](tools/input-and-text/screen-keyboard.py) | **(GUI) Screen Keyboard** supports one-shot modifiers, long-press locking and a numeric keypad.<br />Layer mode turns `CapsLock` into the layer key used by [custom-karabiner-config](https://github.com/BH2WFR/custom-karabiner-config) and [custom-autohotkey-config](https://github.com/BH2WFR/custom-autohotkey-config). | **Windows/macOS only**<br />**Python package:** `Tkinter`<br />macOS also requires PyObjC Cocoa/Quartz and Accessibility permission. In layer mode, Karabiner requires CGEventTap fallback.<br />**Elevation required on Windows only** |
-| [`tools/input-and-text/keyboard-hook-viewer.py`](tools/input-and-text/keyboard-hook-viewer.py) | **Global keyboard and mouse hook monitor**<br />Displays mouse scroll deltas. On macOS, it also shows trackpad pressure, pinch-to-zoom and rotation events. On Linux, it uses X11 XRecord.<br />For legitimate keyboard testing, custom hotkeys and authorized automation only. The project accepts no responsibility for misuse. | **Windows/macOS/Linux X11** only. Wayland is unsupported.<br />macOS: `pyobjc-framework-Quartz` and Input Monitoring (Accessibility for sending input).<br />Linux: `python-xlib` |
-| [`tools/input-and-text/text-path-processor.py`](tools/input-and-text/text-path-processor.py) | **(GUI) Text and Path Processor**<br />**1.** Extract full paths from files and folders copied or dragged from Explorer, Finder or a Linux file manager, then convert them line by line. Handle environment variables, change Windows path separators, convert to MSYS paths, or add and remove the `file://` prefix.<br />**2.** Replace line breaks with spaces and expand ligatures in text copied from PDFs.<br />**3.** Convert letters and digits to styled Unicode characters, adjust spacing and indentation, or switch between full-width and half-width characters. | **Python package:** `PySide6`.<br />On macOS, `pyobjc-framework-Cocoa` is optional for reading native Finder filename lists. |
-| [`tools/input-and-text/unicode-inspector.py`](tools/input-and-text/unicode-inspector.py) | **(GUI) Unicode text inspector** displays code points, UTF-8 bytes, names and categories, highlights invisible characters, and provides text statistics and copyable reports. | **Python pkg:** `PySide6` |
-| [`tools/windows/keyboard-remapper.py`](tools/windows/keyboard-remapper.py) | **(GUI) Registry-based keyboard mapping editor for Windows:**<br />Remap or disable keys, with optional backup and restore of mappings. | **Windows only**<br />**Python package:** `PySide6`<br />**Elevation required**. Changes take effect after a Windows restart. |
-| [`tools/windows/locale-launcher.py`](tools/windows/locale-launcher.py) | **(GUI) Per-program locale launcher for Windows:**<br />Run a program with a specific region, code page, UI language, time zone, working directory and arguments. Useful for older games that display text using a regional code page. | **Windows 10+ only**<br />**Python package:** `PySide6`<br />Optional UAC elevation at launch. |
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`auto-typer`](tools/input-and-text/auto-typer.py) | **(GUI) Auto Typer**<br />On Windows and macOS, type clipboard contents or edited text into the active window one character at a time. Use it to enter text in **web VNC sessions without paste support** or other applications that only accept keyboard input. | **Windows / macOS only**<br />**Python packages**: `PySide6`, plus `pyobjc-framework-Cocoa` and `pyobjc-framework-Quartz` on macOS<br />**Elevation required** (Windows only). **macOS permissions**: Accessibility |
+| [`screen-keyboard`](tools/input-and-text/screen-keyboard.py) | **(GUI) On-screen keyboard**<br />On Windows and macOS, the floating keyboard sends text and key combinations to the active window, repeats keys when held and locks modifier keys on a long press.<br />In Layer mode, `CapsLock` can switch layers in [custom-karabiner-config](https://github.com/BH2WFR/custom-karabiner-config) or [custom-autohotkey-config](https://github.com/BH2WFR/custom-autohotkey-config). | **Windows / macOS only**<br />**Python packages**: `PyYAML`, `Tkinter` (Windows), `pyobjc-framework-Cocoa` and `pyobjc-framework-Quartz` (macOS)<br />**Required tools**: AutoHotkey or Karabiner-Elements for custom layers<br />**Elevation required** (Windows only). **macOS permissions**: Accessibility |
+| [`keyboard-hook-viewer`](tools/input-and-text/keyboard-hook-viewer.py) | **Global keyboard and mouse event monitor**<br />Inspect keystrokes, key codes, mouse buttons and scroll deltas across applications to troubleshoot hotkeys and input problems. On macOS, also inspect trackpad pressure, pinch-to-zoom and rotation gestures. | **Linux requires X11. Wayland is unsupported.**<br />**Python packages**: `pyobjc-framework-Quartz` (macOS), `python-xlib` (Linux)<br />**Required tools**: XRecord extension on Linux<br />**macOS permissions**: Input Monitoring to observe keyboard and mouse events, plus Accessibility to send input |
+| [`text-path-processor`](tools/input-and-text/text-path-processor.py) | **(GUI) Text and path processor**<br />Copy or drag files and folders from a file manager to extract paths, expand environment variables, convert Windows and MSYS paths or add and remove `file://` prefixes. Fix line breaks and ligatures in text copied from PDFs, adjust spacing and indentation, and convert styled Unicode letters, digits and character widths. | **Python packages**: `PySide6`, optionally `pyobjc-framework-Cocoa` on macOS for native Finder filename lists |
+| [`unicode-inspector`](tools/input-and-text/unicode-inspector.py) | **(GUI) Unicode character inspector**<br />Inspect each character’s code point, UTF-8 bytes, name and category to find invisible characters or unexpected whitespace. View text statistics and copy an inspection report. | **Python packages**: `PySide6` |
+| [`keyboard-remapper`](tools/windows/keyboard-remapper.py) | **(GUI) Keyboard remapping editor**<br />Remap or disable keys in the Windows registry, with backup and restore for existing mappings. Restart Windows to apply saved changes. | **Windows only**<br />**Python packages**: `PySide6`<br />**Elevation required** |
+| [`locale-launcher`](tools/windows/locale-launcher.py) | **(GUI) Per-program locale launcher**<br />On Windows, set the region, code page (character encoding), interface language, time zone, working directory and arguments for a single program. Use it to **fix garbled text in older foreign-language software and games that rely on a local encoding**. | **Windows only. Locale overrides require a native x86 or x64 application.**<br />**Python packages**: `PySide6` |
 
-### Input Method Tools
+### Input methods
 
-| Script | Description | Requirements |
-| ------ | ----------- | ------------ |
-| [`tools/IME/rime-aux-code-generator.py`](tools/IME/rime-aux-code-generator.py) | Extracts first or first/last codes from Rime shape dictionaries to build auxiliary-code schemes, with configurable single-code handling and character filters. The auxiliary codes are used with the Lua scripts provided by [https://github.com/HowcanoeWang/rime-lua-aux-code](https://github.com/HowcanoeWang/rime-lua-aux-code). | **Python pkgs:** `PyYAML`, `tqdm` |
-| [`tools/IME/rime-userdict-to-dict.py`](tools/IME/rime-userdict-to-dict.py) | Converts Rime user dictionary text snapshots or exports into `.dict.yaml`, excluding deleted entries and supporting frequency-based weight scaling. | **Python pkgs:** `PyYAML`, `tqdm` |
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`rime-aux-code-generator`](tools/IME/rime-aux-code-generator.py) | **Rime auxiliary code generator**<br />Build a table for the [Rime auxiliary code scripts](https://github.com/HowcanoeWang/rime-lua-aux-code) using the first or first and last codes in a shape dictionary. Filter the character set and choose how to handle single-letter codes. | **Python packages**: `PyYAML`, `tqdm` |
+| [`rime-userdict-to-dict`](tools/IME/rime-userdict-to-dict.py) | **Rime user dictionary converter**<br />Convert a Rime user dictionary snapshot or text export to a reusable `.dict.yaml` dictionary. Exclude deleted entries and scale weights by word frequency. | **Python packages**: `PyYAML`, `tqdm` |
 
-### Display Tools
+### Displays
 
-| Script | Description | Requirements |
-| ------ | ----------- | ------------ |
-| [`tools/windows/display-info-viewer.py`](tools/windows/display-info-viewer.py) | **Windows only. Screen resolution and scaling viewer**<br />Check the remote computer’s resolution and scaling in an RDP session when Windows Settings does not show them. | **Windows only** |
-| [`tools/macos/display-manager.py`](tools/macos/display-manager.py) | **Apple Silicon Macs only. Display manager**<br />Rotate displays, adjust built-in and external display brightness (via DDC/CI), diagnose color modes and force RGB output on external displays.<br />**Toggle the MacBook’s built-in display while an external monitor is connected** with `--toggle-built-in`. **Display rotation and external brightness adjustment are also supported.** Tested on macOS Tahoe 26.x. Compatibility with other versions depends on private macOS APIs. | **macOS only** (Apple Silicon)<br />**Optional Python pkg:** `pyobjc-framework-Cocoa` |
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`display-info-viewer`](tools/windows/display-info-viewer.py) | **Screen resolution and scaling viewer**<br />On Windows, check each display’s resolution and scaling. Use it in a Remote Desktop session when Windows Settings does not show the remote computer’s display parameters. | **Windows only** |
+| [`display-manager`](tools/macos/display-manager.py) | **Mac display manager**<br />On macOS, **turn the built-in MacBook screen off or on** while an external display is connected. Rotate displays, change resolution, adjust internal and external brightness, inspect color modes or force RGB output on an external display. | **macOS ARM64 only**. External brightness control requires a DDC/CI display<br />**Python packages**: `pyobjc-framework-Cocoa` (optional) |
 
-### Privacy and Cleanup
+### Privacy and cleanup
 
-| Script | Description | Requirements |
-| ------ | ----------- | ------------ |
-| [`tools/windows/recycle-bin-cleaner.py`](tools/windows/recycle-bin-cleaner.py) | **Windows only. Force-empty the Recycle Bin**<br />Remove **0 KB files or folders that remain after emptying the Recycle Bin**. For symbolic links, remove only the link itself. | **Windows only**<br />**Elevation required** |
-| [`tools/windows/event-log-cleaner.py`](tools/windows/event-log-cleaner.py) | **Windows only. One-click system event log cleanup**<br />Cleared logs cannot be recovered. | **Windows only**<br />**Elevation required** |
-| [`tools/windows/privacy-cleaner.py`](tools/windows/privacy-cleaner.py) | **Windows only. Privacy cleanup**<br />Clear File Explorer history, event logs, DNS cache, browser data, credentials and temporary files, with confirmation for each category.<br />**Use at your own risk.** | **Windows only**<br />**Elevation required** |
-| [`tools/macos/privacy-cleaner.py`](tools/macos/privacy-cleaner.py) | macOS-only **privacy-trace cleanup tool:**<br />Covers recent items, Finder state, shell history, browser data, caches, logs, and more.<br />Warning: **Use at your own risk.** | **macOS only**<br />Optional: `brew install trash`<br />**Elevation required** |
-| [`tools/filesystem/os-junk-cleaner.py`](tools/filesystem/os-junk-cleaner.py) | **Recursive cleanup tool for OS-generated junk files:**<br />(`.DS_Store`, `__MACOSX__`, `Thumbs.db`, and others) | |
-| [`tools/windows/android-rndis-record-cleaner.py`](tools/windows/android-rndis-record-cleaner.py) | Windows-only tool for **removing stale Android USB tethering/RNDIS records from the registry:**<br />Prevents the network connection number from continually increasing each time USB tethering is enabled after connecting an Android device. | **Windows only**<br />**Elevation required** |
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`recycle-bin-cleaner`](tools/windows/recycle-bin-cleaner.py) | **Force-empty the Recycle Bin**<br />On Windows, permanently delete all items in the Recycle Bin, including **0 KB files and folders that remain after you empty the Recycle Bin normally**, such as empty folders left by OneDrive. Deleting a symbolic link leaves its target intact. | **Windows only**<br />**Elevation required** |
+| [`event-log-cleaner`](tools/windows/event-log-cleaner.py) | **Windows event log cleaner**<br />Clear Windows event logs in bulk instead of clearing individual logs in Event Viewer. **Cleared logs cannot be recovered.** | **Windows only**<br />**Elevation required** |
+| [`windows/privacy-cleaner`](tools/windows/privacy-cleaner.py) | **Windows privacy cleanup**<br />On Windows, clear File Explorer history, event logs, DNS cache, browser data, saved credentials and temporary files by category. Removing credentials may require signing in again. | **Windows only**<br />**Elevation required** |
+| [`macos/privacy-cleaner`](tools/macos/privacy-cleaner.py) | **macOS privacy cleanup**<br />On macOS, choose which traces to clear from recent items, Finder, shell history, browsers, caches and logs. | **macOS only**<br />**Required tools**: `trash` (optional, install with `brew install trash`)<br />**Elevation required**. **macOS permissions**: Full Disk Access may be needed to clear protected data such as Safari history |
+| [`os-junk-cleaner`](tools/filesystem/os-junk-cleaner.py) | **System junk file cleaner**<br />Remove `.DS_Store`, `__MACOSX__`, `Thumbs.db` and similar files and folders recursively before sharing or archiving a directory. | — |
+| [`android-rndis-record-cleaner`](tools/windows/android-rndis-record-cleaner.py) | **Android USB tethering record cleaner**<br />Clear stale Android USB tethering (RNDIS) records from the Windows registry to **stop the network connection number from increasing every time you enable USB tethering on an Android phone**. | **Windows only**<br />**Elevation required** |
 
-### System Tools
+### System tools
 
-| Script | Description | Requirements |
-| ------ | ----------- | ------------ |
-| [`tools/windows/device-ejection-history.py`](tools/windows/device-ejection-history.py) | **Failed device ejection log viewer**<br />Diagnose a blocked USB eject using the process, device or file system identified in Windows event logs. | **Windows only**;<br />**Elevation required** |
-| [`tools/windows/service-restarter.py`](tools/windows/service-restarter.py) | **Windows only. Force-restart system services**<br />Choose whether to wait for the restart. The `Windows Audio` preset **can temporarily restore sound redirection from the remote computer in an RDP session**. | **Windows only**<br />**Elevation required** |
-| [`tools/others/power-status-viewer.py`](tools/others/power-status-viewer.py) | **Charger and battery information viewer**<br />**On macOS, see how much power the computer is drawing to charge.** Readings come from `ioreg` on macOS, PowerShell CIM/WMI on Windows and `/sys/class/power_supply` on Linux. Available fields depend on firmware and drivers. **macOS provides the most complete readings.** | **Best on macOS**; other systems are also supported, with some fields unavailable because of firmware or driver limitations |
-| [`tools/others/window-inspector.py`](tools/others/window-inspector.py) | **(GUI) Window Inspector**<br />Drag the finder onto an ad popup or inspect the foreground window to see **window and process details**, highlight the window, inspect its controls, or terminate an unresponsive process.<br />On Windows, you can keep the target window **always on top**, adjust its **opacity**, enable **click-through** for tracing, or re-enable disabled buttons in native Win32 interfaces. | **Windows 10+ (administrator) / macOS (current user)**; `PySide6`, `psutil`. macOS requires PyObjC Cocoa, Quartz and ApplicationServices; window actions and control inspection require Accessibility permission. |
-| [`tools/others/system-event-viewer.py`](tools/others/system-event-viewer.py) | **(GUI) Cross-platform system log and event viewer**<br />Review power events, logins, faults, device and network changes, updates, and resource or service issues. Includes SSH and Windows RDP/SMB connection and authentication records, plus logs showing why a device could not be ejected. | **macOS / Windows 10+ / Linux with systemd**; coverage depends on retained logs/reports and OS services; Windows Security/share events require prior auditing; Linux lock and hang detection is limited<br />**Python pkg:** `PySide6` |
-| [`tools/others/disk-smart-info-viewer.py`](tools/others/disk-smart-info-viewer.py) | **Disk health information viewer based on smartmontools:**<br />Lists SMART-capable disks and displays detailed attributes such as total writes, power-on time, and remaining life. | `smartmontools`<br />**Elevation required** |
-| [`tools/macos/rdp-clipboard-image-repair.py`](tools/macos/rdp-clipboard-image-repair.py) | **RDP clipboard image repair**<br />Converts TIFF data mislabeled as PNG by Windows App (RDP) so copied images paste correctly on macOS. Repeated repairs preserve existing PNGs and their colors. | **macOS only**<br />Built-in `osascript` and AppKit |
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`device-ejection-history`](tools/windows/device-ejection-history.py) | **Failed device ejection log viewer**<br />Use Windows event logs to **find out why you cannot safely eject a USB drive**. | **Windows only**<br />**Elevation required** |
+| [`service-restarter`](tools/windows/service-restarter.py) | **System service restarter**<br />1. On Windows, force a selected system service to restart and choose whether to wait for the restart to finish.<br />2. **If you cannot hear audio from the remote computer during a Remote Desktop (RDP) session, try the built-in `Windows Audio` preset to restore audio redirection**. | **Windows only**<br />**Required tools**: Windows PowerShell (built in)<br />**Elevation required** |
+| [`power-status-viewer`](tools/others/power-status-viewer.py) | **Charger and battery information viewer**<br />Check charger status, battery level and power readings, including current charging wattage on macOS. Available readings depend on the hardware and drivers. | **Required tools**: PowerShell on Windows, `ioreg` on macOS or `/sys/class/power_supply` on Linux |
+| [`window-inspector`](tools/others/window-inspector.py) | **(GUI) Window inspector**<br />1. On Windows and macOS, drag the **round finder icon** in the upper-left corner onto another window to select it and **see details about the process that owns it**. You can also inspect its controls and **shrink windows that extend beyond the screen**.<br />2. On Windows, keep a window **always on top**, adjust its **opacity**, enable **click-through** for tracing or **re-enable grayed-out buttons and menus in native Win32 windows**. | **Windows / macOS only**<br />**Python packages**: `PySide6`, `psutil`, plus `pyobjc-framework-Cocoa`, `pyobjc-framework-Quartz` and `pyobjc-framework-ApplicationServices` on macOS<br />**Elevation required** (Windows only). **macOS permissions**: Accessibility for window actions and control inspection, Automation for Finder when opening file information |
+| [`system-event-viewer`](tools/others/system-event-viewer.py) | **(GUI) System log and event viewer**<br />Review startup, shutdown, sleep, login, device, network, failure and update events. Inspect SSH, RDP and SMB connection and authentication records, investigate blocked USB ejections and export your findings. | **Linux requires systemd**. Windows security and share events require read access and prior auditing<br />**Python packages**: `PySide6`<br />**Required tools**: PowerShell on Windows, `log`, `pmset`, `last` and `sysctl` on macOS, `journalctl` on Linux |
+| [`disk-smart-info-viewer`](tools/others/disk-smart-info-viewer.py) | **Disk health viewer using smartmontools**<br />List SMART-capable drives and inspect total writes, power-on hours and remaining life to assess disk usage and wear. | **Required tools**: `smartmontools`<br />**Elevation required** |
+| [`rdp-clipboard-image-repair`](tools/macos/rdp-clipboard-image-repair.py) | **RDP clipboard image repair**<br />On macOS, convert TIFF images mislabeled as PNG by Windows App (RDP) into valid PNG files so they paste correctly. Repeated repairs preserve existing PNGs and their colors. | **macOS only**<br />**Required tools**: `osascript` and AppKit (built in) |
 
-### Productivity Tools
+### Productivity
 
-| Script | Description | Requirements |
-| ------ | ----------- | ------------ |
-| [`tools/others/screen-mask.py`](tools/others/screen-mask.py) | **(GUI) Screen Mask** covers subtitles with always-on-top color blocks or frames the passage you are reading with a hollow border. | **Windows / macOS / Linux graphical desktop**<br />**Python package:** `PySide6`. macOS also requires `pyobjc-framework-Cocoa`. |
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`screen-mask`](tools/others/screen-mask.py) | **(GUI) Screen Mask**<br />1. Cover part of the screen with a **solid block of color**, for example to **hide video subtitles**.<br />2. Draw a **hollow frame** around the paragraph you are reading to **help you stay focused**. | **Linux requires an X11 or Wayland desktop**. Translucency requires compositing on X11. Positioning and pinning depend on the Wayland compositor<br />**Python packages**: `PySide6`, plus `pyobjc-framework-Cocoa` on macOS |
 
-### Software Launching
+### Application launchers
 
-| Script | Description | Requirements |
-| ------ | ----------- | ------------ |
-| [`tools/macos/run-pdf2zh.sh`](tools/macos/run-pdf2zh.sh) | macOS-only launcher for **pdf2zh-next** ([PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next)). | **macOS only** |
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`run-pdf2zh`](tools/macos/run-pdf2zh.sh) | **PDF translation launcher**<br />On macOS, open an installed copy of [PDFMathTranslate-next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next) to translate PDFs and create bilingual documents. Launch without arguments to open the graphical interface. | **macOS only**<br />**Required tools**: Bash and either `pdf2zh` or `pdf2zh_next` |
 
-### Command Presets
+### Command presets
 
-| Script | Description | Requirements |
-|------|------|------|
-| [`tools/others/command-runner.py`](tools/others/command-runner.py) | **Preset command runner**<br />Choose a configuration file, then select a saved command or script from its menu. See the [configuration sample](tools/others/run-commands-schema-sample.yaml) for details. | **Python pkg:** `PyYAML`<br />Programs or runtimes required by the selected preset |
-
-### Test/Helper Scripts
-
-| Script | Description | Requirements |
-|------|------|------|
-| [`test/link-fixture-generator.py`](test/link-fixture-generator.py) | Rebuild a sample tree of valid, broken and cyclic links in a chosen directory. Windows samples also cover junctions and link type mismatches. | A filesystem supporting symbolic links and hard links. Windows requires NTFS and elevation. |
-| [`test/print-argv.py`](test/print-argv.py)<br>[`test/print-argv.sh`](test/print-argv.sh)<br>[`test/print-argv.ps1`](test/print-argv.ps1) | **Command-line argument printer:**<br />Prints every `argv` argument passed to the script, for checking whether arguments are being forwarded correctly. | |
+| Tool name | What it does | Requirements |
+| --- | --- | --- |
+| [`command-runner`](tools/others/command-runner.py) | **Preset command runner**<br />Save frequently used commands or scripts as tasks and run them from a menu without retyping paths or arguments. Use the [sample configuration](tools/others/run-commands-schema-sample.yaml) to set runtimes, working directories and arguments in `run-commands.yaml`. | **Python packages**: `PyYAML`, plus `cryptography` for encrypted settings<br />**Required tools**: Programs or interpreters required by the selected command |

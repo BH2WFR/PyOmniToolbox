@@ -30,7 +30,7 @@ def main() -> int:
         from utils.macos_permissions import ensure_usage_descriptions
         try:
             ensure_usage_descriptions(
-                __file__, name="Audio Recorder", bundle_id="org.personalscripts.AudioRecorder",
+                __file__, name="Audio Recorder", bundle_id="org.pyomnitoolbox.AudioRecorder",
                 descriptions={"NSMicrophoneUsageDescription": "Test levels and record audio from the selected microphone."},
             )
         except (ImportError, OSError) as exc:
