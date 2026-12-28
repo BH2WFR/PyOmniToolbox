@@ -1,5 +1,7 @@
 """Desktop launcher regression tests with an isolated catalog and user settings."""
 
+from contextlib import redirect_stdout
+import io
 import os
 from pathlib import Path
 import plistlib
@@ -46,6 +48,21 @@ class DesktopTests(unittest.TestCase):
         menu = view._context_menu(point)
         self.addCleanup(menu.deleteLater)
         return {action.text(): action for action in menu.actions() if not action.isSeparator()}
+
+    def test_first_launch_copies_settings_before_building_window(self) -> None:
+        root = self._isolated_project()
+        previous = root / "PersonalScripts"
+        previous.mkdir()
+        data = b"# keep original\r\nadditional-paths: []\r\nprefer-windows-terminal: false\r\n"
+        (previous / "launcher.yaml").write_bytes(data)
+        with redirect_stdout(io.StringIO()) as output:
+            view = gui.Launcher()
+        self.addCleanup(view.window.close)
+        self.assertTrue(view.window.windowTitle().startswith("PyOmniToolbox"))
+        self.assertEqual(view.store.path.read_bytes(), data)
+        self.assertFalse(view.store.load()["prefer-windows-terminal"])
+        self.assertIn(str(previous), output.getvalue())
+        self.assertIn(str(view.store.path.parent), output.getvalue())
 
     def test_generated_window_runs_without_the_designer_file(self) -> None:
         root = self._isolated_project()
@@ -287,7 +304,7 @@ class DesktopTests(unittest.TestCase):
 
     def test_same_privilege_launch_restores_minimized_owner(self) -> None:
         root = self._isolated_project()
-        main = runpy.run_path(str(ROOT / "run-script-gui.py"))["main"]
+        main = runpy.run_path(str(ROOT / "pyomni-gui.py"))["main"]
         # A second event loop would be a duplicate window. Use a distinctive status for that case.
         script = """
 import runpy, sys
@@ -300,7 +317,7 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
       patch.object(System, 'is_elevated', return_value=False),
       patch.object(QtWidgets.QMessageBox, 'critical'),
       patch.object(QtWidgets.QApplication, 'exec', return_value=42)):
-    runpy.run_path('run-script-gui.py', run_name='__main__')
+    runpy.run_path('pyomni-gui.py', run_name='__main__')
 """
         app = self.app
         child = QtCore.QProcess()
@@ -321,7 +338,7 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
                 return 2
             return child.exitCode() if window.isVisible() and not window.isMinimized() else 3
 
-        with (patch.object(sys, "argv", ["run-script-gui.py"]),
+        with (patch.object(sys, "argv", ["pyomni-gui.py"]),
               patch.object(gui.System, "is_elevated", return_value=False),
               patch.object(QtWidgets.QApplication, "exec", side_effect=launch_again),
               patch.object(QtWidgets.QMessageBox, "critical") as dialog):
@@ -345,7 +362,7 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
                 view.reload()
                 start.assert_called_once()
                 command = start.call_args.args[0]
-                self.assertEqual(command[:-1], [str(ROOT / "run-script-gui.py"), "--_reload"])
+                self.assertEqual(command[:-1], [str(ROOT / "pyomni-gui.py"), "--_reload"])
                 request = process.ReloadRequest.parse(command[-1])
                 self.assertEqual(request.elevated, not elevated)
                 self.assertEqual(start.call_args.kwargs["mode"],
@@ -385,10 +402,10 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
 
     def test_replacement_checks_privileges_before_confirming_startup(self) -> None:
         self._isolated_project()
-        main = runpy.run_path(str(ROOT / "run-script-gui.py"))["main"]
+        main = runpy.run_path(str(ROOT / "pyomni-gui.py"))["main"]
         for target, elevated in ((True, False), (True, True), (False, True), (False, False)):
             level = "elevated" if target else "unelevated"
-            argv = ["run-script-gui.py", "--_reload", f"{level}:51800:{uuid4().hex}"]
+            argv = ["pyomni-gui.py", "--_reload", f"{level}:51800:{uuid4().hex}"]
             with (self.subTest(target=target, elevated=elevated), patch.object(sys, "argv", argv),
                   patch.object(gui.System, "is_elevated", return_value=elevated),
                   patch.object(gui.System, "restart_elevated") as elevate,
@@ -410,7 +427,7 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
     def test_refresh_reloads_config_directories_and_search(self) -> None:
         root = self._isolated_project()
         config = root / "launcher-config.yaml"
-        for name in ("network/old.py", "network/other.py", "research/stays.py"):
+        for name in ("network/old.py", "network/other.py", "private/stays.py"):
             script = root / "tools" / name
             script.parent.mkdir(exist_ok=True)
             script.touch()
@@ -432,17 +449,21 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
         # Replace a category and change a surviving tool's launch attributes.
         settings = yaml.safe_load(config.read_text(encoding="utf-8"))
         settings["ignore-list"]["all-platforms"] = ["network/"]
-        settings["gui-tools-list"] = ["research/stays.py"]
-        settings["elevation-needed-list"] = ["research/stays.py"]
         settings["script-name-highlight-pattern"] = {"FLYellow": ["stays"]}
-        settings["category-aliases"] = {"research/stays.py": ["New"]}
-        settings["extra-env-paths"] = {"all-platforms": ["tools/new"]}
+        settings["extra-env-paths"] = {"all-platforms": []}
+        private = root / "tools/private/launcher-config-private.yaml"
+        private.write_text(yaml.safe_dump({
+            "gui-tools-list": ["private/stays.py"],
+            "elevation-needed-list": ["private/stays.py"],
+            "category-aliases": {"private/stays.py": ["New"]},
+            "extra-env-paths": {"all-platforms": ["tools/new"]},
+        }), encoding="utf-8")
         (root / "tools/new").mkdir()
         (root / "tools/new/added.py").touch()
         config.write_text(yaml.safe_dump(settings), encoding="utf-8")
         refresh.trigger()
         self.app.processEvents()
-        self.assertEqual([b.text() for b in view.category_bar.buttons], ["All", "New", "Research"])
+        self.assertEqual([b.text() for b in view.category_bar.buttons], ["All", "New", "Private"])
         self.assertTrue(view.category_bar.buttons[0].isChecked())
         self.assertEqual(view.table.parentWidget(), view.tabs.widget(0))
         self.assertEqual(view.search_text.text(), "")
@@ -469,7 +490,8 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
         self.assertFalse(view.search_text.text())
         self.assertEqual(os.environ["PATH"], os.pathsep.join((str(root / "tools/new"), initial_path)))
         view.category_bar.buttons[2].click()
-        (root / "tools/research/stays.py").unlink()
+        (root / "tools/private/stays.py").unlink()
+        private.unlink()
         (root / "tools/new/added.py").unlink()
         refresh.trigger()
         self.app.processEvents()
@@ -518,13 +540,13 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
 
     def test_startup_reports_yaml_validation_and_loading_errors(self) -> None:
         root = self._isolated_project()
-        main = runpy.run_path(str(ROOT / "run-script-gui.py"))["main"]
+        main = runpy.run_path(str(ROOT / "pyomni-gui.py"))["main"]
         config = root / "launcher-config.yaml"
         original = config.read_text(encoding="utf-8")
         (root / "tools").rmdir()
         for content, reason in (("launcher: [", "line 1"), ("launcher: []", "'launcher' must be a mapping"),
                                 (original, "Script directory not found")):
-            with (self.subTest(reason=reason), patch.object(sys, "argv", ["run-script-gui.py"]),
+            with (self.subTest(reason=reason), patch.object(sys, "argv", ["pyomni-gui.py"]),
                   patch.object(QtWidgets.QMessageBox, "critical") as dialog,
                   patch.object(QtWidgets.QApplication, "exec") as event_loop):
                 config.write_text(content, encoding="utf-8")
@@ -537,8 +559,8 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
 
     def test_startup_reports_qt_setup_failure(self) -> None:
         self._isolated_project()
-        main = runpy.run_path(str(ROOT / "run-script-gui.py"))["main"]
-        with (patch.object(sys, "argv", ["run-script-gui.py"]),
+        main = runpy.run_path(str(ROOT / "pyomni-gui.py"))["main"]
+        with (patch.object(sys, "argv", ["pyomni-gui.py"]),
               patch("utils.qt_widgets.configure_qt_application", side_effect=RuntimeError("Qt setup failed")),
               patch.object(QtWidgets.QMessageBox, "critical") as dialog,
               patch.object(QtWidgets.QApplication, "exec") as event_loop):
@@ -720,7 +742,7 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
                  gui.Tool("filesystem/git-demo.py", False, False, "Unavailable"),
                  gui.Tool("linux/example.sh", False, False, "Unavailable"),
                  gui.Tool("macos/example.py", False, False, "Unavailable"),
-                 gui.Tool("research/example.py", False, False, "")]
+                 gui.Tool("private/example.py", False, False, "")]
         with (tempfile.TemporaryDirectory() as temp,
               patch.object(ConfigStore, "directory", return_value=Path(temp)),
               patch.object(gui, "discover_tools", return_value=tools),
@@ -728,7 +750,7 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
             view = gui.Launcher()
             self.addCleanup(view.window.close)
             tabs = {view.tabs.tabText(i): i for i in range(view.tabs.count())}
-            self.assertEqual(list(tabs), ["All", "Filesystem", "Research", "platform-specified"])
+            self.assertEqual(list(tabs), ["All", "Filesystem", "Private", "platform-specified"])
             self.assertEqual([view.table.item(i, 0).text() for i in (0, 2, 3)], ["windows", "linux", "macos"])
             expected = self.app.font().pointSizeF()
             if sys.platform == "win32" and expected > 0:
@@ -756,7 +778,7 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
     def test_search_commit_clear_and_category_scope(self) -> None:
         tools = [gui.Tool("network/git-http-server.py", True, False, ""),
                  gui.Tool("network/dns.py", False, False, "Unavailable"),
-                 gui.Tool("research/http-demo.py", False, False, "")]
+                 gui.Tool("private/http-demo.py", False, False, "")]
         with (tempfile.TemporaryDirectory() as temp,
               patch.object(ConfigStore, "directory", return_value=Path(temp)),
               patch.object(gui, "discover_tools", return_value=tools),
@@ -909,7 +931,7 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
             request.start()
         command = start.call_args.args[0]
         self.assertEqual(command[4:7], ["/bin/launchctl", "asuser", str(os.getuid())])
-        self.assertEqual(command[-4:-1], [sys.executable, str(ROOT / "run-script-gui.py"), "--_reload"])
+        self.assertEqual(command[-4:-1], [sys.executable, str(ROOT / "pyomni-gui.py"), "--_reload"])
         self.assertEqual(process.ReloadRequest.parse(command[-1]), request)
 
     @unittest.skipUnless(sys.platform == "darwin", "macOS desktop session")
@@ -962,7 +984,7 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
             events.grant.return_value = 0  # The user can switch away during launch.
             process.launch_tool(path, args, gui=True, mode=LaunchMode.UNELEVATED, prefer_terminal=False)
             pythonw = str(process.windows_python(True))
-            reload_args = [str(ROOT / "run-script-gui.py"), "--_reload", f"unelevated:51800:{request.token.hex}"]
+            reload_args = [str(ROOT / "pyomni-gui.py"), "--_reload", f"unelevated:51800:{request.token.hex}"]
             tool_args = [str(ROOT / "launcher/execute.py"), str(path), *args]
             self.assertEqual(events.mock_calls, [
                 call.grant(pid), call.execute(pythonw, subprocess.list2cmdline(reload_args), str(ROOT), "open", 1),
@@ -1019,7 +1041,7 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
                                               shell.IID_IShellLink)
             link.QueryInterface(pythoncom.IID_IPersistFile).Load(str(destination))
             self.assertEqual(Path(link.GetPath(0)[0]), Path(sys.executable).with_name("pythonw.exe"))
-            self.assertEqual(split_arguments(link.GetArguments()), [str(ROOT / "run-script-gui.py")])
+            self.assertEqual(split_arguments(link.GetArguments()), [str(ROOT / "pyomni-gui.py")])
             self.assertEqual(Path(link.GetWorkingDirectory()), ROOT)
 
     def test_mac_bundle_install_update_and_name_collision(self) -> None:
@@ -1028,7 +1050,7 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
             info = target / "Contents/Info.plist"
             metadata = plistlib.loads(info.read_bytes())
             executable = target / "Contents/MacOS" / metadata["CFBundleExecutable"]
-            self.assertIn("run-script-gui.py", executable.read_text(encoding="utf-8"))
+            self.assertIn("pyomni-gui.py", executable.read_text(encoding="utf-8"))
             self.assertEqual(target, shortcuts.mac_shortcut(Path(temp)))
             metadata["CFBundleIdentifier"] = "other.bundle"
             info.write_bytes(plistlib.dumps(metadata))

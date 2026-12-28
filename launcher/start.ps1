@@ -18,6 +18,15 @@ function Get-CondaConfigHome {
     throw "Cannot resolve the home directory for sudo UID $env:SUDO_UID."
 }
 
+function Get-LauncherConfigDirectory {
+    $parent = Join-Path (Get-CondaConfigHome) '.config'
+    $current = Join-Path $parent 'PyOmniToolbox'
+    if (Test-Path -LiteralPath $current) { return $current }
+    $legacy = Join-Path $parent 'PersonalScripts'
+    if (Test-Path -LiteralPath $legacy -PathType Container) { return $legacy }
+    return $current
+}
+
 function Get-SystemPython {
     $conda = if ($env:CONDA_EXE -and (Test-Path -LiteralPath $env:CONDA_EXE -PathType Leaf)) {
         $env:CONDA_EXE
@@ -25,7 +34,8 @@ function Get-SystemPython {
         Get-Command conda -ErrorAction SilentlyContinue
     }
     if ($conda) {
-        $configFile = Join-Path (Get-CondaConfigHome) '.config/PersonalScripts/conda-env.txt'
+        # Python has not yet had a chance to copy the previous settings.
+        $configFile = Join-Path (Get-LauncherConfigDirectory) 'conda-env.txt'
         $name = 'base'
         if (Test-Path -LiteralPath $configFile) {
             $value = [IO.File]::ReadAllText($configFile).Trim()
@@ -88,9 +98,14 @@ try {
         Get-SystemPython
     }
     $env:PYTHONPATH = $scriptDirectory
-    if ($entryName -eq 'run-script-gui.py' -and $env:OS -eq 'Windows_NT' -and !$launcherArgs.Count) {
+    if ($entryName -eq 'pyomni-gui.py' -and $env:OS -eq 'Windows_NT' -and !$launcherArgs.Count) {
         $windowed = Join-Path (Split-Path -Parent $pythonCmd) 'pythonw.exe'
         if (Test-Path -LiteralPath $windowed) {
+            # Report the first copy in this console before launching without one.
+            if ((Split-Path -Leaf (Get-LauncherConfigDirectory)) -eq 'PersonalScripts') {
+                & $pythonCmd -P -c 'from launcher.catalog import migrate_launcher_settings; migrate_launcher_settings()'
+                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
             Start-Process -FilePath $windowed -ArgumentList ('"' + (Join-Path $scriptDirectory $entryName) + '"') -WorkingDirectory $scriptDirectory
             exit 0
         }

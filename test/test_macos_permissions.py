@@ -68,7 +68,7 @@ class MacPermissionTests(unittest.TestCase):
                 "from utils.macos_permissions import ConfigStore, ensure_usage_descriptions\n"
                 "ConfigStore.user_home = staticmethod(lambda: Path(__file__).parent)\n"
                 "key = 'NSMicrophoneUsageDescription'\n"
-                "ensure_usage_descriptions(__file__, name='Recorder Test', bundle_id='org.personalscripts.test', "
+                "ensure_usage_descriptions(__file__, name='Recorder Test', bundle_id='org.pyomnitoolbox.test', "
                 "descriptions={key: 'Test microphone input.'})\n"
                 "assert NSBundle.mainBundle().objectForInfoDictionaryKey_(key)\n"
                 "assert sys.argv[1:] == [sys.executable, sys.prefix, 'argument with spaces']\n",

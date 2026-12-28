@@ -51,16 +51,16 @@ class ConfigUserTests(unittest.TestCase):
                   patch.object(os, "geteuid", return_value=0, create=True),
                   patch.dict(os.environ, {"SUDO_UID": "501", "HOME": "/root"}),
                   patch.dict(sys.modules, {"pwd": accounts})):
-                self.assertEqual(ConfigStore().path, home / ".config" / "PersonalScripts" / GENERAL_CONFIG)
+                self.assertEqual(ConfigStore().path, home / ".config" / "PyOmniToolbox" / GENERAL_CONFIG)
                 accounts.getpwuid.assert_called_with(501)
                 with patch.object(os, "geteuid", return_value=501):
-                    self.assertEqual(ConfigStore.directory(), Path.home() / ".config" / "PersonalScripts")
+                    self.assertEqual(ConfigStore.directory(), Path.home() / ".config" / "PyOmniToolbox")
                 with patch.dict(os.environ, {"SUDO_UID": "bad"}), self.assertRaises(ValueError):
                     ConfigStore.directory()
                 with patch.object(accounts, "getpwuid", side_effect=KeyError), self.assertRaises(ValueError):
                     ConfigStore.directory()
                 del os.environ["SUDO_UID"]
-                self.assertEqual(ConfigStore.directory(), Path.home() / ".config" / "PersonalScripts")
+                self.assertEqual(ConfigStore.directory(), Path.home() / ".config" / "PyOmniToolbox")
 
     def test_sudo_config_child_with_many_group_memberships(self) -> None:
         groups = list(range(20, 100))
@@ -117,9 +117,81 @@ class ConfigUserTests(unittest.TestCase):
             final = home / "schemas" / "final.yaml"
             with (patch.object(_ConfigUser, "sudo_invoker", return_value=user),
                   patch.object(ConfigStore, "_read_locked", side_effect=[{"redirect": "~/schemas/final.yaml"}, {}]) as read):
-                self.assertEqual(ConfigStore.resolve_file(Path("~/.config/PersonalScripts/config.yaml")), final)
+                self.assertEqual(ConfigStore.resolve_file(Path("~/.config/PyOmniToolbox/config.yaml")), final)
                 self.assertEqual([args.args for args in read.call_args_list],
-                                 [(home / ".config" / "PersonalScripts" / GENERAL_CONFIG, user), (final, user)])
+                                 [(home / ".config" / "PyOmniToolbox" / GENERAL_CONFIG, user), (final, user)])
+
+
+class ConfigMigrationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(ConfigStore, "user_home", return_value=home))
+        self.old = home / ".config" / "PersonalScripts"
+        self.new = home / ".config" / "PyOmniToolbox"
+
+    def test_directory_lookup_and_missing_source_create_nothing(self) -> None:
+        self.assertEqual(ConfigStore.directory(), self.new)
+        self.assertIsNone(ConfigStore.copy_legacy_directory())
+        self.assertFalse(self.new.parent.exists())
+
+    def test_copy_preserves_bytes_and_is_independent(self) -> None:
+        (self.old / "nested/empty").mkdir(parents=True)
+        files = {"config.yaml": b"# preserve comments\r\nvalue: !encrypted opaque\r\n",
+                 "conda-env.txt": b"custom\r\n", "nested/.data": bytes(range(256))}
+        for name, content in files.items():
+            (self.old / name).write_bytes(content)
+        self.assertEqual(ConfigStore.copy_legacy_directory(), (self.old, self.new))
+        self.assertTrue((self.new / "nested/empty").is_dir())
+        for name, content in files.items():
+            self.assertEqual((self.old / name).read_bytes(), content)
+            self.assertEqual((self.new / name).read_bytes(), content)
+            self.assertFalse((self.old / name).samefile(self.new / name))
+        (self.new / "conda-env.txt").unlink()
+        self.assertIsNone(ConfigStore.copy_legacy_directory())
+        self.assertFalse((self.new / "conda-env.txt").exists())
+        self.assertTrue((self.old / "conda-env.txt").exists())
+
+    def test_existing_paths_even_empty_are_skipped(self) -> None:
+        self.old.mkdir(parents=True)
+        (self.old / "config.yaml").touch()
+        self.new.touch()
+        self.assertIsNone(ConfigStore.copy_legacy_directory())
+        self.new.unlink()
+        self.new.mkdir()
+        self.assertIsNone(ConfigStore.copy_legacy_directory())
+        self.assertEqual(list(self.new.iterdir()), [])
+
+    def test_failure_leaves_no_partial_tree_and_allows_retry(self) -> None:
+        self.old.mkdir(parents=True)
+        (self.old / "settings").touch()
+        with patch("utils._config_migration.shutil.copytree", side_effect=PermissionError("busy")):
+            with self.assertRaises(PermissionError):
+                ConfigStore.copy_legacy_directory()
+        self.assertEqual(list(self.old.parent.iterdir()), [self.old])
+        self.assertIsNotNone(ConfigStore.copy_legacy_directory())
+
+    def test_concurrent_initialization_keeps_the_other_directory(self) -> None:
+        self.old.mkdir(parents=True)
+        (self.old / "previous").touch()
+
+        def competing_launch(source: Path, staged: Path) -> None:
+            staged.mkdir()
+            self.new.mkdir()
+            (self.new / "current").touch()
+
+        with patch("utils._config_migration.shutil.copytree", side_effect=competing_launch):
+            self.assertIsNone(ConfigStore.copy_legacy_directory())
+        self.assertEqual(list(self.new.iterdir()), [self.new / "current"])
+
+    def test_sudo_delegates_copy_to_invoker(self) -> None:
+        self.old.mkdir(parents=True)
+        (self.old / "state").write_bytes(b"original")
+        user = Mock(spec=_ConfigUser)
+        user.run.side_effect = subprocess.check_output
+        with patch.object(_ConfigUser, "sudo_invoker", return_value=user):
+            self.assertEqual(ConfigStore.copy_legacy_directory(), (self.old, self.new))
+        user.run.assert_called_once()
+        self.assertEqual((self.new / "state").read_bytes(), b"original")
 
 
 class ConfigTests(unittest.TestCase):

@@ -40,7 +40,7 @@ models = importlib.import_module(f"{entry.PACKAGE_NAME}.models")
 runtime = importlib.import_module(f"{entry.PACKAGE_NAME}.runtime")
 windows = importlib.import_module(f"{entry.PACKAGE_NAME}.windows")
 api = importlib.import_module(f"{entry.PACKAGE_NAME}.api")
-launcher = load_module("keyboard_test_launcher", "run-script.py")
+launcher = load_module("keyboard_test_launcher", "pyomni.py")
 
 
 class KeyboardNamesTests(unittest.TestCase):

@@ -1,4 +1,4 @@
-# Personal Scripts
+# PyOmniToolbox
 
 [中文版（Chinese）](./README_zh.md)
 
@@ -10,8 +10,6 @@
 
 **Highlights** (key features in bold, see the [full script list](#script-list))
 
-> - **Research**
->   - Batch image cropper that applies the same selection to multiple images
 > - **Windows**
 >   - **One-click Windows event log cleaner**
 >   - **Android USB tethering history cleaner** that stops Windows from assigning a new connection number each time you enable tethering
@@ -58,6 +56,7 @@
 >   - **Interactive rclone sync tool** with reusable profiles, external drive lookup by volume label, two-way sync and directory comparison
 >   - **Local HTTP server** for viewing folders and previewing web projects in a browser
 > - **Multimedia tools**
+>   - Batch image cropper that applies the same selection to multiple images
 >   - Bilibili video downloader based on BBDown
 >   - Web video downloader based on yt-dlp, with support for m3u8 streams
 >   - FFmpeg video trimmer for extracting clips by start and end time
@@ -85,7 +84,7 @@ Most scripts accept interactive input or command-line arguments. Run `python <sc
 
 Windows, macOS and Linux all support the [GUI and command-line launchers](#using-the-launcher). Both share a configuration, identify tools available on your platform and let you add your own script directories. Tools request elevated privileges when needed.
 
-Releases can include a portable Python runtime and project dependencies. The launch scripts look for Python in `deps/python/` first, then in Conda, then on `PATH`. Conda defaults to `base`. Set a different environment name in `~/.config/PersonalScripts/conda-env.txt`.
+Releases can include a portable Python runtime and project dependencies. The launch scripts look for Python in `deps/python/` first, then in Conda, then on `PATH`. Conda defaults to `base`. Set a different environment name in `~/.config/PyOmniToolbox/conda-env.txt`.
 
 ### Dependencies and Platform Setup
 
@@ -103,7 +102,7 @@ Releases can include a portable Python runtime and project dependencies. The lau
 
     - See the [Script List](#script-list) for each tool's dependencies.
 
-  - **Install Python dependencies for the launcher and all tools, including research scripts.**
+  - **Install Python dependencies for the launcher and all public tools.**
 
     ```sh
     conda run -n base python -m pip install -r requirements.txt
@@ -153,7 +152,7 @@ Releases can include a portable Python runtime and project dependencies. The lau
 
 - **Environment variables:**
 
-  - **Add this project directory to the `PATH` environment variable** so that the launcher can be started directly with `run-script.ps1` or `run-script.sh`.
+  - **Add this project directory to the `PATH` environment variable** so that the launcher can be started directly with `pyomni.ps1` or `pyomni.sh`.
   - See the launcher section below for personal launcher settings.
 
 - **Command-line tools and Python libraries required by individual scripts:**
@@ -178,7 +177,7 @@ Releases can include a portable Python runtime and project dependencies. The lau
 
 Core utility package: `utils/` — shared console, environment, system, path, interaction, PDF and model-API helpers, re-exported through `utils/__init__.py`. PDF and GUI dependencies load only when needed.
 
-- **All utility scripts** are stored under **`./tools/`**, including `./tools/network`, `./tools/research`, and `./tools/windows`.
+- **All utility scripts** are stored under **`./tools/`**, including `./tools/network`, `./tools/multimedia`, and `./tools/windows`.
 
   - Omit the `tools` level when searching for or launching a script. For example, launch `./tools/network/rclone-sync.py` as `network/rclone-sync.py` or `rclone-sync`.
 
@@ -194,33 +193,39 @@ Use the commands or shortcuts below from the project directory or an extracted r
 
 | Platform | GUI launcher | Command-line launcher |
 | --- | --- | --- |
-| Windows | Double-click `run-script-gui.bat` or run `.\run-script-gui.ps1` in PowerShell | Double-click `run-script.bat` or run `.\run-script.ps1` in PowerShell |
-| macOS | Double-click `run-script-gui.command` in Finder or run `./run-script-gui.sh` in Terminal | Double-click `run-script.command` in Finder or run `./run-script.sh` in Terminal |
-| Linux | Run `./run-script-gui.sh` in a desktop session | Run `./run-script.sh` in a terminal |
+| Windows | Double-click `pyomni-gui.bat` or run `.\pyomni-gui.ps1` in PowerShell | Double-click `pyomni.bat` or run `.\pyomni.ps1` in PowerShell |
+| macOS | Double-click `pyomni-gui.command` in Finder or run `./pyomni-gui.sh` in Terminal | Double-click `pyomni.command` in Finder or run `./pyomni.sh` in Terminal |
+| Linux | Run `./pyomni-gui.sh` in a desktop session | Run `./pyomni.sh` in a terminal |
 
-#### GUI Launcher `run-script-gui.py`
+#### GUI Launcher `pyomni-gui.py`
 
 Double-click a script or select it and press **Enter**. Choose **Run Elevated** to run as administrator. In **Arguments**, enclose paths containing spaces in double quotes.
 
-#### Command-Line Launcher `run-script.py`
+#### Command-Line Launcher `pyomni.py`
 
 With no arguments, the launcher lists the tools available for your operating system, architecture, and desktop session. Enter a number or script name to run a tool. You can include arguments in the same input, such as `15 --help`. If you know the script name, supply it directly on the command line. The launcher passes the remaining arguments through to the tool.
 
 | Task | Windows PowerShell | macOS / Linux |
 | --- | --- | --- |
-| List available tools | `.\run-script.ps1 --list` | `./run-script.sh --list` |
-| Show help for a tool | `.\run-script.ps1 http-server --help` | `./run-script.sh http-server --help` |
-| Serve the current directory on localhost | `.\run-script.ps1 http-server . --bind 127.0.0.1 --port 8080` | `./run-script.sh http-server . --bind 127.0.0.1 --port 8080` |
+| List available tools | `.\pyomni.ps1 --list` | `./pyomni.sh --list` |
+| Show help for a tool | `.\pyomni.ps1 http-server --help` | `./pyomni.sh http-server --help` |
+| Serve the current directory on localhost | `.\pyomni.ps1 http-server . --bind 127.0.0.1 --port 8080` | `./pyomni.sh http-server . --bind 127.0.0.1 --port 8080` |
 
-You can omit directories and file extensions. For example, `http-server` and `network/http-server.py` select the same tool. If several scripts match, the launcher lists them so you can choose one. To narrow the search, prefix the name with `@0:` for the main script directory, `@1:` for the first additional group, or `@test:` for the test group when enabled. Run `python run-script.py --env-info --list` to inspect the interpreter and shell environment.
+You can omit directories and file extensions. For example, `http-server` and `network/http-server.py` select the same tool. If several scripts match, the launcher lists them so you can choose one. To narrow the search, prefix the name with `@0:` for the main script directory, `@1:` for the first additional group, or `@test:` for the test group when enabled. Run `python pyomni.py --env-info --list` to inspect the interpreter and shell environment.
 
 #### Shared Launcher Configuration
 
-Both launchers read tool directories, platform filters, and GUI and elevation markers from [launcher-config.yaml](./launcher-config.yaml). Put personal overrides in `~/.config/PersonalScripts/launcher-config.patch.yaml`. Use `category-aliases` to list a tool under additional GUI tabs that correspond to existing directory categories.
+If `~/.config/PyOmniToolbox/` is absent, either launcher copies the entire `~/.config/PersonalScripts/` directory when available and reports both paths in the console. The original stays intact. An existing destination, even an empty one, always takes precedence.
+
+Both launchers read tool directories, platform filters, and GUI and elevation markers from [launcher-config.yaml](./launcher-config.yaml). Put personal overrides in `~/.config/PyOmniToolbox/launcher-config.patch.yaml`. Use `category-aliases` to list a tool under additional GUI tabs that correspond to existing directory categories.
+
+`tools/private/` is an optional, independent, closed-source repository for personal tools. It is excluded from the main repository and release archives. Both launchers work without it. When present, its `README.md` and `requirements.txt` describe those tools and their dependencies.
+
+If `tools/private/launcher-config-private.yaml` exists, both launchers merge its `ignore-list`, `gui-tools-list`, `elevation-needed-list`, `extra-env-paths`, `category-aliases` and `keep-terminal-after-exit` before applying personal overrides. Private lists extend the project lists. Script paths start with `private/` relative to `tools/`. Relative paths in `extra-env-paths` use the project root.
 
 For command-line tools listed in `keep-terminal-after-exit`, the GUI launcher keeps the final output visible until you press Enter. List each tool by its path relative to the script root, for example `filesystem/disk-inventory.py`.
 
-To include your own script directories, add them to the `additional-paths` list in `~/.config/PersonalScripts/launcher.yaml`. Relative paths are resolved from the project root. Each additional directory appears as **Additional [N]**. The test group is disabled by default. Set `launcher.test.enabled` to `true` in your personal overrides to show **Test**.
+To include your own script directories, add them to the `additional-paths` list in `~/.config/PyOmniToolbox/launcher.yaml`. Relative paths are resolved from the project root. Each additional directory appears as **Additional [N]**. The test group is disabled by default. Set `launcher.test.enabled` to `true` in your personal overrides to show **Test**.
 
 ### Other Features
 
@@ -235,9 +240,9 @@ To include your own script directories, add them to the `additional-paths` list 
 
 - **Application settings**
 
-  Some scripts read and save their settings as `*.yaml` files in `~/.config/PersonalScripts/`.
+  Some scripts read and save their settings as `*.yaml` files in `~/.config/PyOmniToolbox/`.
 
-  On Linux and macOS, tools you start with `sudo` from your own account still use that directory in your home folder. Only a direct root login uses root's configuration directory (typically `/root/.config/PersonalScripts` on Linux).
+  On Linux and macOS, tools you start with `sudo` from your own account still use that directory in your home folder. Only a direct root login uses root's configuration directory (typically `/root/.config/PyOmniToolbox` on Linux).
 
 ---
 
@@ -277,7 +282,7 @@ editing restrictions, or PDF/A identification. Source files are retained.
 |------|------|------|
 | [`tools/multimedia/ffmpeg-video-trimmer.py`](tools/multimedia/ffmpeg-video-trimmer.py) | **Video trimming tool based on FFmpeg:**<br />Note: this trims **by time**; it does not crop the picture. | `ffmpeg` |
 | [`tools/multimedia/audio-recorder.py`](tools/multimedia/audio-recorder.py) | **(GUI) Microphone and system audio recorder:**<br />Record a microphone or stereo system audio directly to WAV or MP3, or record in memory and listen before saving. | **Python packages:** PySide6 ≥ 6.8, NumPy, PyAudioWPatch (Windows), pyobjc-framework-Cocoa (macOS). FFmpeg with `fd` support (`libmp3lame` for MP3). System audio requires PulseAudio-compatible `pactl` and `parec` on Linux, or macOS 13+ with Swift. |
-| [`tools/research/image-cropper.py`](tools/research/image-cropper.py) | **Batch image-cropping tool based on OpenCV:**<br />Crops images to a selected ROI. | **Python pkgs:** `opencv-python`, `numpy` |
+| [`tools/multimedia/image-cropper.py`](tools/multimedia/image-cropper.py) | **Batch image-cropping tool based on OpenCV:**<br />Crops images to a selected ROI. | **Python pkgs:** `opencv-python`, `numpy` |
 
 ### File System/Disk Mounting
 
@@ -391,11 +396,6 @@ editing restrictions, or PDF/A identification. Source files are retained.
 | Script | Description | Requirements |
 |------|------|------|
 | [`tools/others/command-runner.py`](tools/others/command-runner.py) | **Preset command runner**<br />Choose a configuration file, then select a saved command or script from its menu. See the [configuration sample](tools/others/run-commands-schema-sample.yaml) for details. | **Python pkg:** `PyYAML`<br />Programs or runtimes required by the selected preset |
-
-### Research Tools
-
-| Script | Description | Requirements |
-|------|------|------|
 
 ### Test/Helper Scripts
 

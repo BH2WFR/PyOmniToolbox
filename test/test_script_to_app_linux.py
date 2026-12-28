@@ -47,7 +47,7 @@ class LinuxLauncherTests(unittest.TestCase):
                                 (str(self.root), str(self.root))):
             with self.subTest(value=value), patch.object(sys, "platform", "linux"), \
                     patch.dict(os.environ, {"XDG_DATA_HOME": value}):
-                self.assertEqual(app._resolve_output_dir(None), os.path.join(expected, "applications", "PersonalScripts"))
+                self.assertEqual(app._resolve_output_dir(None), os.path.join(expected, "applications", "PyOmniToolbox"))
                 self.assertEqual(app._resolve_output_dir(str(self.root)), str(self.root))
 
     def test_mime_validation_and_interactive_retry(self) -> None:
@@ -117,7 +117,7 @@ class LinuxLauncherTests(unittest.TestCase):
                     "--target-script", str(self.target), "--app-name", "中文 Viewer",
                     "--mime-type", "text/plain", "--mime-type", "text/csv",
                 ]), 0)
-            entry = data_home / "applications/PersonalScripts/中文 Viewer.desktop"
+            entry = data_home / "applications/PyOmniToolbox/中文 Viewer.desktop"
             content = entry.read_text(encoding="utf-8")
             self.assertIn("Name=中文 Viewer\n", content)
             self.assertIn("Terminal=true\n", content)
@@ -165,7 +165,7 @@ class LinuxLauncherTests(unittest.TestCase):
         with patch.dict(os.environ, {"XDG_DATA_HOME": str(self.root), "XDG_DATA_DIRS": str(self.root / "system")}), \
                 patch.object(app.Environment, "which", return_value="cache-updater"), \
                 patch.object(app.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "", "")) as run:
-            app._refresh_linux_desktop_database(str(self.root / "applications/PersonalScripts"))
+            app._refresh_linux_desktop_database(str(self.root / "applications/PyOmniToolbox"))
         self.assertEqual(run.call_args.args[0], ["cache-updater", str(self.root / "applications")])
 
     def test_cache_unavailable_or_failed_does_not_undo_creation(self) -> None:

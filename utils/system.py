@@ -596,15 +596,15 @@ class System:
             # runas grants a new token. Attach the hidden helper before starting
             # the target so it inherits the original console and its input buffer.
             attach = (
-                "Add-Type -Namespace PersonalScripts -Name NativeConsole -MemberDefinition '"
+                "Add-Type -Namespace PyOmniToolbox -Name NativeConsole -MemberDefinition '"
                 '[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern bool FreeConsole(); '
                 '[System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError=true)] '
                 "public static extern bool AttachConsole(uint pid); "
                 "public static void WaitThroughInterrupts() { System.Console.CancelKeyPress += (s,e) => e.Cancel = true; }'; "
-                "[void][PersonalScripts.NativeConsole]::FreeConsole(); "
-                f"if (![PersonalScripts.NativeConsole]::AttachConsole({console_pid})) {{ throw "
+                "[void][PyOmniToolbox.NativeConsole]::FreeConsole(); "
+                f"if (![PyOmniToolbox.NativeConsole]::AttachConsole({console_pid})) {{ throw "
                 "(New-Object ComponentModel.Win32Exception) }; "
-                "[PersonalScripts.NativeConsole]::WaitThroughInterrupts(); "
+                "[PyOmniToolbox.NativeConsole]::WaitThroughInterrupts(); "
             )
         bootstrap = (
             f"$ErrorActionPreference = 'Stop'; {attach}"

@@ -30,7 +30,7 @@ this process, such as `NSMicrophoneUsageDescription` for microphone capture.
 If the main bundle already declares the keys, execution continues in place.
 Otherwise the helper restarts the entry with the same Python environment and
 arguments. It links the interpreter into a tool-specific bundle under the
-user's `~/Library/Caches/PersonalScripts/` directory, leaving the installed
+user's `~/Library/Caches/PyOmniToolbox/` directory, leaving the installed
 interpreter intact. Concurrent launches can reuse the completed bundle.
 
 A helper process that requests its own protected resource needs its own usage

@@ -586,7 +586,7 @@ class IntegrationTests(unittest.TestCase):
         run.assert_not_called()
 
     def test_private_modules_are_hidden_from_launcher(self) -> None:
-        launcher = load_repo_module("remap_test_launcher", "run-script.py")
+        launcher = load_repo_module("remap_test_launcher", "pyomni.py")
         with patch.object(launcher.ConfigStore, "load", return_value={}):
             config = launcher._load_launcher_config(str(ROOT))
         self.assertTrue(launcher._is_ignored(config.ignore_spec, "windows/keyboard-remapper/ui.py"))

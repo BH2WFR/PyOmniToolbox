@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-import sys
 import os
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Optional, cast
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from utils import *
 
 HELP = f"""{FLYellow}IMAGE CROPPER{CRst}
@@ -15,20 +19,11 @@ Apply the same pixel crop rectangle to all images in a directory.
   python image-cropper.py [DIRECTORY]
 """
 
-if __name__ == "__main__" and any(arg in ("--help", "-h") for arg in sys.argv[1:]):
-    Console.print_help_and_exit(HELP)
-
-
-import cv2
-import locale
-from pathlib import Path
-import numpy as np
-import numpy.typing as npt
-from dataclasses import dataclass
-from typing import Any, cast, Optional
-
-
-ImageArray = npt.NDArray[Any]
+if TYPE_CHECKING:
+    import numpy.typing as npt
+    ImageArray = npt.NDArray[Any]
+else:
+    ImageArray = Any
 
 @dataclass
 class Image:
@@ -57,13 +52,20 @@ class Region:
 
 #============ 代码主体部分 ===========
 #* 为了支持 UTF-8 路径，（Python 的 OpenCv 不支持用locale强制支持utf-8）
-def imread_unicode(path, flags=cv2.IMREAD_REDUCED_GRAYSCALE_8):
+def imread_unicode(path: str | Path, flags: int | None = None) -> ImageArray | None:
+	"""Decode an image from a path that may contain non-ASCII characters."""
+	import cv2
+	import numpy as np
+
 	p = Path(path)
 	data = np.fromfile(p, dtype=np.uint8)   # 支持中文路径
-	img = cv2.imdecode(data, flags)
+	img = cv2.imdecode(data, cv2.IMREAD_REDUCED_GRAYSCALE_8 if flags is None else flags)
 	return img
 
-def imwrite_unicode(path, img, params=None):
+def imwrite_unicode(path: str | Path, img: ImageArray, params: list[int] | None = None) -> bool:
+	"""Encode an image using the destination extension and write its bytes."""
+	import cv2
+
 	p = Path(path)
 	ok, buf = cv2.imencode(p.suffix, img, params or [])
 	if not ok:
@@ -72,6 +74,8 @@ def imwrite_unicode(path, img, params=None):
 	return True
 
 def load_images_from_directory(directory : str) -> list[Image]:
+	import cv2
+
 	images: list[Image] = []
 	if not os.path.isdir(directory):
 		return images
@@ -117,11 +121,22 @@ def save_cropped_image(img: Image, output_dir: str) -> None:
 
 
 def main() -> int:
+    """Read one crop rectangle and apply it to the selected folder."""
     Console.initialize_ansi_output()
+    parser = Console.argument_parser(HELP)
+    parser.add_argument("directory", nargs="?")
+    args = parser.parse_args()
+    try:
+        import cv2  # noqa: F401
+        import numpy  # noqa: F401
+    except ImportError as exc:
+        print(f"{FLRed}Cannot load image libraries: {exc}{CRst}", file=sys.stderr)
+        print("Install with: python -m pip install opencv-python numpy", file=sys.stderr)
+        return 1
     Console.print_banner("IMAGE CROPPER")
 
-    if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
-        input_directory = sys.argv[1]
+    if args.directory:
+        input_directory = Paths.resolve_path(args.directory, Path.cwd())
     else:
         input_directory = Input.resolve_input_path("", prompt="Enter input directory", path_type="dir")
     if not os.path.isdir(input_directory):
@@ -151,21 +166,6 @@ def main() -> int:
     crop_x2 = Input.input_number("Enter crop rectangle x2", allow_float=False)
     crop_y2 = Input.input_number("Enter crop rectangle y2", allow_float=False)
     crop_rectangle = Region(int(crop_x1), int(crop_y1), int(crop_x2), int(crop_y2))
-
-    # main execution
-    os.system("chcp 65001")
-    os.environ.setdefault("PYTHONUTF8", "1")
-    try:
-        locale.setlocale(locale.LC_ALL, "C.UTF-8")
-    except locale.Error:
-        pass
-
-    stdout_reconfigure = getattr(sys.stdout, "reconfigure", None)
-    if callable(stdout_reconfigure):
-        try:
-            cast(Any, stdout_reconfigure)(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
 
     images = load_images_from_directory(input_directory)
     for img in Progress.track(images, "Cropping", "image", label=lambda image: image.image_name):

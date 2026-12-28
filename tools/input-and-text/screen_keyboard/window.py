@@ -54,7 +54,7 @@ HWND_TOPMOST = -1
 MONITOR_DEFAULTTONEAREST = 2
 PER_MONITOR_AWARE_V2 = -4
 CURSOR_GAP = 12
-REOPEN_EVENT = r"Local\PersonalScripts.ScreenKeyboard.Show"
+REOPEN_EVENT = r"Local\PyOmniToolbox.ScreenKeyboard.Show"
 
 K = C.WinDLL("kernel32", use_last_error=True)
 K.CreateEventW.argtypes = [C.c_void_p, W.BOOL, W.BOOL, W.LPCWSTR]

@@ -142,7 +142,7 @@ class Ui_LauncherWindow(object):
     # setupUi
 
     def retranslateUi(self, LauncherWindow):
-        LauncherWindow.setWindowTitle(QCoreApplication.translate("LauncherWindow", u"PersonalScripts Launcher", None))
+        LauncherWindow.setWindowTitle(QCoreApplication.translate("LauncherWindow", u"PyOmniToolbox", None))
         self.refresh.setText(QCoreApplication.translate("LauncherWindow", u"Refresh", None))
         self.reload.setText(QCoreApplication.translate("LauncherWindow", u"Reload Elevated", None))
         self.installShortcut.setText(QCoreApplication.translate("LauncherWindow", u"Install Shortcut", None))

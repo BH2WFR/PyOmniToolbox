@@ -43,7 +43,7 @@ CLASSES_PATH = r"Software\Classes"
 EXPLORER_FILE_EXTS_PATH = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts"
 REGISTERED_APPLICATIONS_PATH = r"Software\RegisteredApplications"
 SYSTEM_FILE_ASSOCIATIONS_PATH = rf"{CLASSES_PATH}\SystemFileAssociations"
-PERSONAL_FILE_HANDLERS_PATH = r"Software\PersonalScripts\FileHandlers"
+FILE_HANDLERS_PATH = r"Software\PyOmniToolbox\FileHandlers"
 
 SHCNE_ASSOCCHANGED = 0x08000000
 SHCNF_IDLIST = 0x0000
@@ -1018,7 +1018,7 @@ def _validate_add_spec(spec: AddSpec) -> None:
         raise ValueError("The selected application must be an .exe file.")
     if not spec.app_name.strip() or not re.fullmatch(r"[A-Za-z0-9_]+", spec.app_id):
         raise ValueError("The application name or generated identifier is invalid.")
-    expected_prefix = f"PersonalScripts.FileHandler.{spec.app_id}."
+    expected_prefix = f"PyOmniToolbox.FileHandler.{spec.app_id}."
     if not spec.progid.startswith(expected_prefix):
         raise ValueError("The generated ProgID is invalid.")
     if not spec.arguments.strip():
@@ -1062,13 +1062,13 @@ def _build_registration_writes(spec: AddSpec) -> list[RegistryWrite]:
         ])
 
     if spec.method is RegistrationMethod.MODERN:
-        capabilities_path = rf"{PERSONAL_FILE_HANDLERS_PATH}\{spec.app_id}\Capabilities"
+        capabilities_path = rf"{FILE_HANDLERS_PATH}\{spec.app_id}\Capabilities"
         writes.extend([
             RegistryWrite(capabilities_path, "ApplicationName", spec.app_name),
             RegistryWrite(
                 capabilities_path,
                 "ApplicationDescription",
-                f"{spec.app_name} file handler registered by PersonalScripts",
+                f"{spec.app_name} file handler registered by PyOmniToolbox",
             ),
             RegistryWrite(
                 rf"{capabilities_path}\FileAssociations",
@@ -1077,7 +1077,7 @@ def _build_registration_writes(spec: AddSpec) -> list[RegistryWrite]:
             ),
             RegistryWrite(
                 REGISTERED_APPLICATIONS_PATH,
-                f"PersonalScripts.{spec.app_id}",
+                f"PyOmniToolbox.{spec.app_id}",
                 capabilities_path,
             ),
         ])
@@ -1439,7 +1439,7 @@ def _build_add_spec_interactively() -> Optional[AddSpec]:
 
     app_id = re.sub(r"[^A-Za-z0-9_]+", "_", app_name).strip("_") or "Application"
     extension_id = re.sub(r"[^A-Za-z0-9_]+", "_", extension.lstrip(".")) or "file"
-    progid = f"PersonalScripts.FileHandler.{app_id}.{extension_id}"
+    progid = f"PyOmniToolbox.FileHandler.{app_id}.{extension_id}"
     scope = _prompt_registration_scope()
     if scope is None:
         return None

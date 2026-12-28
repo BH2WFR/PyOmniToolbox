@@ -1111,7 +1111,7 @@ class EntryIntegrationTests(unittest.TestCase):
     """Check discovery against the project launcher configuration."""
 
     def test_entry_discovery(self) -> None:
-        spec = importlib.util.spec_from_file_location("system_event_launcher", ROOT / "run-script.py")
+        spec = importlib.util.spec_from_file_location("system_event_launcher", ROOT / "pyomni.py")
         assert spec is not None and spec.loader is not None
         launcher = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = launcher

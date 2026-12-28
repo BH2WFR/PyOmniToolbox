@@ -1,6 +1,6 @@
 # Locale Launcher
 
-Run `conda run -n base python run-script.py locale-launcher` on Windows 10 or later.
+Run `conda run -n base python pyomni.py locale-launcher` on Windows 10 or later.
 The left column controls one launch. The right column shows Windows regional settings, UI language, ANSI/OEM code pages and the active time zone. User and system defaults appear separately when they differ. The UTF-8 code page is 65001.
 
 The launcher accepts a single Windows executable (`.exe` or `.com`) from Explorer, the file picker, or the clipboard (including a quoted path). **Run** inherits the launcher's privileges. **Run as administrator** uses the Windows UAC verb.

@@ -42,7 +42,7 @@ if __name__ == "__main__" and sys.argv[1:] in (["--help"], ["-h"]):
     Console.print_help_and_exit(HELP)
 
 
-SUBDIR = "PersonalScripts"
+SUBDIR = APP_DIRECTORY_NAME
 DESKTOP_CACHE_TIMEOUT = 15
 LINUX_ALL_FILES_DESCRIPTION = "All files attempt (not guaranteed; no MIME restriction declared)"
 
@@ -61,8 +61,8 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--app-name", help="Launcher filename; defaults to the script name")
     parser.add_argument(
         "--output-dir",
-        help="Destination directory (Windows: %%ProgramFiles%%/PersonalScripts; "
-             "macOS: ~/Applications/PersonalScripts; Linux: XDG applications/PersonalScripts)",
+        help="Destination directory (Windows: %%ProgramFiles%%/PyOmniToolbox; "
+             "macOS: ~/Applications/PyOmniToolbox; Linux: XDG applications/PyOmniToolbox)",
     )
     file_scope = parser.add_mutually_exclusive_group()
     file_scope.add_argument(
@@ -195,7 +195,7 @@ def _resolve_output_dir(arg_value: str | None) -> str:
     Returns:
         Absolute output directory. Defaults to the user's Applications folder
         on macOS, Program Files on Windows or XDG user applications on Linux,
-        each containing PersonalScripts.
+        each containing PyOmniToolbox.
     """
     if arg_value:
         return Paths.resolve_path(os.path.expanduser(arg_value), os.getcwd(),

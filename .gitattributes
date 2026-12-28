@@ -1,4 +1,4 @@
-/run-script*.sh text eol=lf
-/run-script*.command text eol=lf
+/pyomni*.sh text eol=lf
+/pyomni*.command text eol=lf
 /launcher/start.sh text eol=lf
-/run-script*.bat text eol=crlf
+/pyomni*.bat text eol=crlf

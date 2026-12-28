@@ -9,6 +9,7 @@ Implementation: [config.py](../config.py).
 | Need | Use |
 | --- | --- |
 | User configuration directory/files | `ConfigStore.user_home()` resolves the invoking user's home, including under sudo. `ConfigStore.directory()` uses it for the configuration root. `ConfigStore(name=GENERAL_CONFIG).path` selects a module-owned filename. `initialize()` creates only the general config. |
+| Launcher migration | `ConfigStore.copy_legacy_directory()` returns `(source, destination)` for a successful first copy or `None` if no copy is needed. It raises `OSError` on copy failure. |
 | Read/update user configuration | `store.load()` returns {} for missing/empty files; reads/writes acquire a nonblocking per-file process/thread lock and raise `ConfigBusyError` (`status='busy'`) immediately on contention; `store.update(changes)` rereads/deep-merges and atomically replaces; `store.edit(callback)` supports removal; `ensure(initial=None)` creates only absent files; malformed YAML is never silently overwritten |
 | Encrypted configuration strings | `EncryptedValue.encrypt(text, module_key)` creates opaque ciphertext; `.decrypt(module_key)` returns plaintext; `EncryptedValue.decrypt_tree(data, module_key)` decodes a module-owned nested schema/section. YAML `!encrypted` and unrelated writes preserve ciphertext without knowing its key; repr is redacted. Keys belong to each consuming module, never config.py |
 | External YAML and redirects | `ConfigStore.parse(stream)` rejects duplicate explicit keys while permitting merge overrides; `read_file(path)` locks briefly and requires a string-keyed mapping; `resolve_file(path)` follows redirect-only mappings relative to each file, rejects missing/cyclic/mixed/overlong chains, returns final schema path |
@@ -20,6 +21,17 @@ Use ConfigStore for project user settings. Resolve the directory through
 name. Application filenames and encrypted-value keys belong to the consuming
 module. Fixed keys provide obfuscation, not a security boundary; never log
 decrypted values or commit user configuration.
+
+Both launchers call `initialize_launcher_settings()` in `launcher/catalog.py`
+before reading overrides or creating configuration files. This copies
+`PersonalScripts` to `PyOmniToolbox` only when the destination is absent.
+The Windows GUI wrapper can call `migrate_launcher_settings()` first so
+the console receives the notice before launching the windowed interpreter.
+The [private copy worker](../_config_migration.py) stages the tree beside
+the destination and publishes it by rename, without parsing or rewriting
+settings. Under sudo it runs as the invoking user. Path lookups, help and
+ordinary tool imports do not migrate settings. The launcher owns the console
+notice and stops on failure so the next launch can retry.
 
 On macOS and Linux, `directory()` resolves a nonzero `SUDO_UID` through the
 system account database when the process runs as root. Named stores read,

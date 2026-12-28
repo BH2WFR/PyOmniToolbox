@@ -1,4 +1,4 @@
-# Personal Scripts
+# PyOmniToolbox
 
 [Click Here to read English version](./README.md)
 
@@ -10,8 +10,6 @@
 
 **主要特色功能**（重点加粗，完整清单见[脚本列表](#脚本列表)）
 
-> - **研究相关**
->   - 图片批量裁剪工具，可按选定区域裁剪多张图片
 > - **Windows 相关**
 >   - **Windows 事件日志一键清理工具**
 >   - **Android USB 网络共享记录清理工具**，避免每次开启共享时网络连接编号都递增
@@ -58,6 +56,7 @@
 >   - **rclone 交互式同步工具**，支持复用配置、按卷标识别移动硬盘、双向同步和目录比较
 >   - **本地 HTTP 服务器**，可通过浏览器访问指定目录或预览网页项目
 > - **多媒体工具**
+>   - 图片批量裁剪工具，可按选定区域裁剪多张图片
 >   - B 站视频下载器（基于 BBDown）
 >   - 网页视频下载器（基于 yt-dlp），支持 m3u8 流媒体
 >   - FFmpeg 视频剪辑工具，可按起止时间截取片段
@@ -85,7 +84,7 @@
 
 Windows、macOS 和 Linux 均提供[图形和命令行启动器](#如何使用启动器)。两者共享配置，按平台识别可用工具，支持添加自己的脚本目录。需要管理员权限的工具会自行申请提权。
 
-发布包可自带便携 Python 和项目依赖。启动脚本依次查找 `deps/python/` 中的 Python、Conda 环境和 `PATH` 中的 Python。Conda 默认使用 `base`，可在 `~/.config/PersonalScripts/conda-env.txt` 中指定其他环境。
+发布包可自带便携 Python 和项目依赖。启动脚本依次查找 `deps/python/` 中的 Python、Conda 环境和 `PATH` 中的 Python。Conda 默认使用 `base`，可在 `~/.config/PyOmniToolbox/conda-env.txt` 中指定其他环境。
 
 ### 依赖安装与平台配置
 
@@ -103,7 +102,7 @@ Windows、macOS 和 Linux 均提供[图形和命令行启动器](#如何使用�
 
     - 各工具的依赖库见[脚本列表](#脚本列表)。
 
-  - **统一安装启动器和所有工具（含研究脚本）的 Python 依赖。**
+  - **统一安装启动器和所有公开工具的 Python 依赖。**
 
     ```sh
     conda run -n base python -m pip install -r requirements.txt
@@ -153,7 +152,7 @@ Windows、macOS 和 Linux 均提供[图形和命令行启动器](#如何使用�
 
 - **环境变量**：
 
-  - **建议将本路径加入到 `PATH` 环境变量中**，方便直接通过 `run-script.ps1` 或 `run-script.sh` 启动启动器；
+  - **建议将本路径加入到 `PATH` 环境变量中**，方便直接通过 `pyomni.ps1` 或 `pyomni.sh` 启动启动器；
   - 启动器个人配置请参考后面的[「如何使用启动器」](#如何使用启动器)章节。
 
 - **各脚本所依赖的命令行工具和 Python 库：**
@@ -178,7 +177,7 @@ Windows、macOS 和 Linux 均提供[图形和命令行启动器](#如何使用�
 
 核心工具包：`utils/` — 提供控制台、运行环境、系统、路径、交互、PDF 和大模型 API 公共功能，由 `utils/__init__.py` 统一导出，PDF 与 GUI 依赖按需加载。
 
-- **所有工具脚本**都在 **`./tools/` 目录**中，如 `./tools/network`、`./tools/research`、`./tools/windows` 等；
+- **所有工具脚本**都在 **`./tools/` 目录**中，如 `./tools/network`、`./tools/multimedia`、`./tools/windows` 等；
 
   - 但查找或执行脚本时，应忽略 `tools` 这一级；如脚本 `./tools/network/rclone-sync.py`，启动时应直接输入 `network/rclone-sync.py` 或 `rclone-sync`。
 
@@ -194,33 +193,39 @@ Windows、macOS 和 Linux 均提供[图形和命令行启动器](#如何使用�
 
 | 平台 | GUI 启动器 | 命令行启动器 |
 | --- | --- | --- |
-| Windows | 双击 `run-script-gui.bat`，或在 PowerShell 中运行 `.\run-script-gui.ps1` | 双击 `run-script.bat`，或运行 `.\run-script.ps1` |
-| macOS | 在 Finder 中双击 `run-script-gui.command`，或在终端运行 `./run-script-gui.sh` | 双击 `run-script.command`，或运行 `./run-script.sh` |
-| Linux | 在桌面环境中运行 `./run-script-gui.sh` | 在终端运行 `./run-script.sh` |
+| Windows | 双击 `pyomni-gui.bat`，或在 PowerShell 中运行 `.\pyomni-gui.ps1` | 双击 `pyomni.bat`，或运行 `.\pyomni.ps1` |
+| macOS | 在 Finder 中双击 `pyomni-gui.command`，或在终端运行 `./pyomni-gui.sh` | 双击 `pyomni.command`，或运行 `./pyomni.sh` |
+| Linux | 在桌面环境中运行 `./pyomni-gui.sh` | 在终端运行 `./pyomni.sh` |
 
-#### GUI 启动器 `run-script-gui.py`
+#### GUI 启动器 `pyomni-gui.py`
 
 双击脚本或选中后按 **Enter** 运行。提权运行请点 **Run Elevated**。参数填在 **Arguments** 中，含空格的路径用双引号括起。
 
-#### 命令行启动器 `run-script.py`
+#### 命令行启动器 `pyomni.py`
 
 不带参数时，启动器列出当前系统、架构和桌面环境支持的工具。输入编号或脚本名即可运行，也可以在其后追加参数，例如 `15 --help`。已知脚本名时，可在命令行中直接指定，后续参数会原样传给工具。
 
 | 用途 | Windows PowerShell | macOS / Linux |
 | --- | --- | --- |
-| 列出可用工具 | `.\run-script.ps1 --list` | `./run-script.sh --list` |
-| 查看某个工具的帮助 | `.\run-script.ps1 http-server --help` | `./run-script.sh http-server --help` |
-| 在本机预览当前目录 | `.\run-script.ps1 http-server . --bind 127.0.0.1 --port 8080` | `./run-script.sh http-server . --bind 127.0.0.1 --port 8080` |
+| 列出可用工具 | `.\pyomni.ps1 --list` | `./pyomni.sh --list` |
+| 查看某个工具的帮助 | `.\pyomni.ps1 http-server --help` | `./pyomni.sh http-server --help` |
+| 在本机预览当前目录 | `.\pyomni.ps1 http-server . --bind 127.0.0.1 --port 8080` | `./pyomni.sh http-server . --bind 127.0.0.1 --port 8080` |
 
-工具名可以省略目录和扩展名。例如，`http-server` 和 `network/http-server.py` 指向同一个工具。若有重名，启动器会列出匹配项供选择。可用 `@0:` 指定项目主目录，`@1:` 指定第一个附加分组，`@test:` 指定已启用的测试分组。需要查看解释器和终端环境时，可运行 `python run-script.py --env-info --list`。
+工具名可以省略目录和扩展名。例如，`http-server` 和 `network/http-server.py` 指向同一个工具。若有重名，启动器会列出匹配项供选择。可用 `@0:` 指定项目主目录，`@1:` 指定第一个附加分组，`@test:` 指定已启用的测试分组。需要查看解释器和终端环境时，可运行 `python pyomni.py --env-info --list`。
 
 #### 两种启动器的共享配置
 
-两个启动器从 [launcher-config.yaml](./launcher-config.yaml) 读取工具目录、平台过滤规则及 GUI、提权标记。个人覆盖项写入 `~/.config/PersonalScripts/launcher-config.patch.yaml`。其中 `category-aliases` 可让一个工具同时出现在 GUI 的其他已有目录分类下。
+如果 `~/.config/PyOmniToolbox/` 不存在，而 `~/.config/PersonalScripts/` 存在，任一启动器都会将整个旧目录复制到新位置，并在控制台显示两个路径。旧目录保持原样。新目录一旦存在，即使为空，也不会再从旧目录补充文件。
+
+两个启动器从 [launcher-config.yaml](./launcher-config.yaml) 读取工具目录、平台过滤规则及 GUI、提权标记。个人覆盖项写入 `~/.config/PyOmniToolbox/launcher-config.patch.yaml`。其中 `category-aliases` 可让一个工具同时出现在 GUI 的其他已有目录分类下。
+
+`tools/private/` 用于存放不便开源的私人工具。它是独立的闭源仓库，主仓库和发布包都不包含此目录。没有该目录也可以正常使用启动器。私人工具的说明和依赖见该目录内的 `README.md` 和 `requirements.txt`。
+
+如果存在 `tools/private/launcher-config-private.yaml`，两个启动器会先合并其中的 `ignore-list`、`gui-tools-list`、`elevation-needed-list`、`extra-env-paths`、`category-aliases` 和 `keep-terminal-after-exit`，最后应用个人覆盖项。私有配置中的列表追加到主配置，脚本路径仍相对 `tools/`，以 `private/` 开头。`extra-env-paths` 中的相对路径以项目根目录为准。
 
 从 GUI 启动 `keep-terminal-after-exit` 列出的命令行工具时，终端会保留最终输出，直到按下回车。清单使用相对于脚本根目录的路径，例如 `filesystem/disk-inventory.py`。
 
-在 `~/.config/PersonalScripts/launcher.yaml` 的 `additional-paths` 列表中可以添加自己的脚本目录，相对路径以项目根目录为准。附加目录显示为 **Additional [N]**。测试分组默认关闭，在个人覆盖配置中将 `launcher.test.enabled` 设为 `true` 即可显示 **Test**。
+在 `~/.config/PyOmniToolbox/launcher.yaml` 的 `additional-paths` 列表中可以添加自己的脚本目录，相对路径以项目根目录为准。附加目录显示为 **Additional [N]**。测试分组默认关闭，在个人覆盖配置中将 `launcher.test.enabled` 设为 `true` 即可显示 **Test**。
 
 ### 其他特性
 
@@ -235,9 +240,9 @@ Windows、macOS 和 Linux 均提供[图形和命令行启动器](#如何使用�
   
 - **程序配置管理：**
   
-  本项目中部分脚本需要保存/读取配置，配置路径在 `~/.config/PersonalScripts/` 中，格式均为 `*.yaml`。
+  本项目中部分脚本需要保存/读取配置，配置路径在 `~/.config/PyOmniToolbox/` 中，格式均为 `*.yaml`。
   
-  特别提示：Linux/macOS 中，如果在用户自己账户下，以 sudo 方式提权启动本项目的工具，其配置文件仍然会位于用户自己 HOME 路径下的 `~/.config/PersonalScripts/` 中；仅以 root 登录时才会使用 `/root/.config/PersonalScripts`。
+  特别提示：Linux/macOS 中，如果在用户自己账户下，以 sudo 方式提权启动本项目的工具，其配置文件仍然会位于用户自己 HOME 路径下的 `~/.config/PyOmniToolbox/` 中；仅以 root 登录时才会使用 `/root/.config/PyOmniToolbox`。
 
 ---
 
@@ -276,7 +281,7 @@ Windows、macOS 和 Linux 均提供[图形和命令行启动器](#如何使用�
 |------|------|------|
 | [`tools/multimedia/ffmpeg-video-trimmer.py`](tools/multimedia/ffmpeg-video-trimmer.py) | **基于 FFmpeg 的视频裁剪工具**：<br />注意：并非画面裁剪，而是**按时间裁剪** | `ffmpeg`                                |
 | [`tools/multimedia/audio-recorder.py`](tools/multimedia/audio-recorder.py) | **(GUI) 麦克风录制/系统声音内录工具：**<br />将麦克风或立体声系统音频直接录制为 WAV/MP3。支持先在内存中录制、试听后再保存。 | **Python 库**：`PySide6 ≥ 6.8`、`NumPy`、`PyAudioWPatch`（Windows）、`pyobjc-framework-Cocoa`（macOS）<br />支持 `fd` 的 FFmpeg（MP3 需 `libmp3lame`）。<br />系统内录在 Linux 需兼容 PulseAudio 的 `pactl` 和 `parec`，macOS 需 13 或以上版本及 Swift。 |
-| [`tools/research/image-cropper.py`](tools/research/image-cropper.py) | **基于 OpenCV 的批量图片裁剪工具**：<br />按画面 ROI 区域裁剪 | **Python 库**：`opencv-python`、`numpy` |
+| [`tools/multimedia/image-cropper.py`](tools/multimedia/image-cropper.py) | **基于 OpenCV 的批量图片裁剪工具**：<br />按画面 ROI 区域裁剪 | **Python 库**：`opencv-python`、`numpy` |
 
 ### 文件系统/磁盘挂载
 
@@ -390,11 +395,6 @@ Windows、macOS 和 Linux 均提供[图形和命令行启动器](#如何使用�
 | 脚本 | 描述 | 依赖 |
 |------|------|------|
 | [`tools/others/command-runner.py`](tools/others/command-runner.py) | **预设命令快捷执行工具**：<br />选择自己的配置文件，再通过菜单选择并执行保存的命令或脚本；[配置样例](tools/others/run-commands-schema-sample.yaml) 提供详细说明。 | **Python 库**：`PyYAML`；<br />预设命令所需的程序或解释器 |
-
-### 科研工具
-
-| 脚本 | 描述 | 依赖 |
-|------|------|------|
 
 ### 测试/辅助脚本
 

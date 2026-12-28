@@ -12,6 +12,11 @@ from utils import *
 
 
 CONFIG_FILE_NAME = "launcher-config.yaml"
+PRIVATE_CONFIG_FILE = "tools/private/launcher-config-private.yaml"
+PRIVATE_SECTIONS = frozenset({
+    "ignore-list", "gui-tools-list", "elevation-needed-list", "extra-env-paths",
+    "category-aliases", "keep-terminal-after-exit",
+})
 LAUNCHER_CONFIG = "launcher.yaml"
 PATCH_CONFIG_FILE_NAME = "launcher-config.patch.yaml"
 ENV_INFO_FLAG = "--env-info"
@@ -32,6 +37,24 @@ ARCHITECTURE_ALIASES = {
 
 
 # ============ Helpers ============
+
+def migrate_launcher_settings() -> None:
+    """Report the copy in the calling console, including before Windows detaches."""
+    copied = ConfigStore.copy_legacy_directory()
+    if copied is not None:
+        source, destination = copied
+        print(f"Copied settings from {source} to {destination}. The original directory was left unchanged.",
+              flush=True)
+
+
+def initialize_launcher_settings() -> ConfigStore:
+    """Migrate before creating defaults or loading any user overrides."""
+    migrate_launcher_settings()
+    ConfigStore.initialize()
+    store = ConfigStore(LAUNCHER_CONFIG)
+    store.ensure({"additional-paths": []})
+    return store
+
 
 def _get_project_dir() -> str:
     """Return the project directory in source and compiled modes."""
@@ -202,19 +225,64 @@ def _compile_highlight_rules(value: object, yaml_key: str) -> tuple[_HighlightRu
 def _deep_merge_mappings(
     base: dict[str, object],
     override: dict[str, object],
+    *,
+    append_lists: bool = False,
 ) -> dict[str, object]:
-    """Recursively merge YAML mappings, replacing lists and scalar values."""
+    """Extend lists for private additions and replace them for user overrides."""
     merged: dict[str, object] = dict(base)
     for key, override_value in override.items():
+        if append_lists and override_value is None:
+            continue
         base_value = merged.get(key)
         if isinstance(base_value, dict) and isinstance(override_value, dict):
             merged[key] = _deep_merge_mappings(
                 _read_mapping(base_value, key),
                 _read_mapping(override_value, key),
+                append_lists=append_lists,
             )
+        elif append_lists and isinstance(base_value, list) and isinstance(override_value, list):
+            merged[key] = base_value + override_value
         else:
             merged[key] = override_value
     return merged
+
+
+def _merge_private_rules(root: dict[str, object], additions: dict[str, object]) -> dict[str, object]:
+    """Combine the optional tool rules without changing the launcher's own settings."""
+    unsupported = additions.keys() - PRIVATE_SECTIONS
+    if unsupported:
+        raise ValueError(f"Unsupported sections in {PRIVATE_CONFIG_FILE}: {', '.join(sorted(unsupported))}")
+
+    def check_path(pattern: str) -> None:
+        path = _normalize_relative_path(pattern.removeprefix("!")).removeprefix("/")
+        if not path.startswith("private/") or ".." in path.split("/"):
+            raise ValueError(f"{PRIVATE_CONFIG_FILE}: expected a path under private/, got {pattern!r}")
+
+    def check_patterns(value: object, key: str) -> None:
+        if isinstance(value, dict):
+            for name, nested in _read_mapping(value, key).items():
+                check_patterns(nested, f"{key}.{name}")
+        else:
+            for pattern in _read_pattern_list(value, key):
+                check_path(pattern)
+
+    for key, value in additions.items():
+        if value is None:
+            continue
+        if key == "category-aliases":
+            for path in _read_mapping(value, key):
+                check_path(path)
+        elif key != "extra-env-paths":
+            check_patterns(value, key)
+
+    # A flat elevation list is shorthand for all platforms.
+    key = "elevation-needed-list"
+    if key in additions:
+        if isinstance(root.get(key), list):
+            root = {**root, key: {"all-platforms": root[key]}}
+        if isinstance(additions[key], list):
+            additions = {**additions, key: {"all-platforms": additions[key]}}
+    return _deep_merge_mappings(root, additions, append_lists=True)
 
 
 def _load_launcher_config(project_dir: str) -> _LauncherConfig:
@@ -238,14 +306,23 @@ def _load_launcher_config(project_dir: str) -> _LauncherConfig:
         package_name = "PyYAML" if exc.name == "yaml" else "pathspec"
         raise ImportError(f"Missing Python dependency: {package_name}") from exc
 
-    config_path = os.path.join(project_dir, CONFIG_FILE_NAME)
-    try:
-        with open(config_path, "r", encoding="utf-8") as stream:
-            document = yaml.safe_load(stream)
-    except yaml.YAMLError as exc:
-        raise ValueError(f"invalid YAML in {CONFIG_FILE_NAME}: {exc}") from exc
+    def read_rules(name: str) -> dict[str, object]:
+        try:
+            with open(os.path.join(project_dir, name), encoding="utf-8") as stream:
+                document = yaml.safe_load(stream)
+        except yaml.YAMLError as exc:
+            raise ValueError(f"invalid YAML in {name}: {exc}") from exc
+        if name == PRIVATE_CONFIG_FILE and document is None:
+            return {}
+        return _read_mapping(document, name)
 
-    root = _read_mapping(document, "root")
+    root = read_rules(CONFIG_FILE_NAME)
+    try:
+        additions = read_rules(PRIVATE_CONFIG_FILE)
+    except FileNotFoundError:
+        pass
+    else:
+        root = _merge_private_rules(root, additions)
     patch_store = ConfigStore(PATCH_CONFIG_FILE_NAME)
     if patch_store.path.is_file():
         root = _deep_merge_mappings(root, patch_store.load())

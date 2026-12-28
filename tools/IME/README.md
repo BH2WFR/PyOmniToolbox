@@ -3,8 +3,8 @@
 Run either tool without arguments for command-line interaction:
 
 ```text
-conda run -n base python run-script.py rime-aux-code-generator
-conda run -n base python run-script.py rime-userdict-to-dict
+conda run -n base python pyomni.py rime-aux-code-generator
+conda run -n base python pyomni.py rime-userdict-to-dict
 ```
 
 Both work on Windows, macOS and Linux, using PyYAML and tqdm from the project

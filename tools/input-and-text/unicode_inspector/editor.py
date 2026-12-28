@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QMessageBox, QPlainTextEdit, QWidget
 from utils.qt_clipboard import original_mime_text
 
 _ORIGINAL_CODEPOINT = int(QTextFormat.Property.UserProperty)
-_EXACT_MIME = "application/x-personalscripts-unicode-utf8"
+_EXACT_MIME = "application/x-pyomnitoolbox-unicode-utf8"
 _QT_SPECIAL = re.compile(r"[\r\u2029\ufdd0\ufdd1\ud800-\udfff]")
 
 

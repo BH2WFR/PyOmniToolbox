@@ -92,7 +92,7 @@ class WindowTests(unittest.TestCase):
         from screen_keyboard.windows_ui import ScreenKeyboard
         from utils import ConfigStore
 
-        event_name = rf"Local\PersonalScripts.ScreenKeyboard.Test.{uuid.uuid4().hex}"
+        event_name = rf"Local\PyOmniToolbox.ScreenKeyboard.Test.{uuid.uuid4().hex}"
         with (tempfile.TemporaryDirectory() as scratch, patch.object(ConfigStore, "directory", return_value=Path(scratch)),
               patch.object(window, "REOPEN_EVENT", event_name), window.reopen_signal() as requested):
             self.assertIsNotNone(requested)

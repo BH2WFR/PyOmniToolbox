@@ -1,6 +1,6 @@
 # AGENTS.md
 
-PersonalScripts is a personal, cross-platform Python toolkit. This file is the
+PyOmniToolbox is a personal, cross-platform Python toolkit. This file is the
 authoritative project instruction entry; `CLAUDE.md` only routes here.
 After context compaction, reread this file before project work.
 
@@ -33,22 +33,28 @@ After context compaction, reread this file before project work.
   fits. Some scripts are thin entries with implementations in separate private
   packages. Keep internal modules out of launcher lists and preserve
   their source layout in release archives.
+- `tools/private/` is an optional, independent, closed-source repository for
+  all research and other nonpublic tools. Keep their code, names, documentation,
+  tests, dependencies and launcher rules there. Never include them in this
+  repository, its comments or its releases. Public docs may explain the directory
+  and its integration only.
 - `utils/`: shared helpers; [utils/README.md](utils/README.md) indexes their APIs.
 - Store extra resource packs downloaded by tools under the project root in `deps/`
   (e.g. `deps/ocr-models/` for OCR models). Resolve it with `Paths.dependencies_directory()`.
 - `test/`: tests and verification helpers.
 - `output/`: generated results; `tmp/`: scratch work; `BUILD/`: release
   artifacts. All three are gitignored.
-- Root `run-script.py` discovers and launches scripts; `package-project.py`
+- Root `pyomni.py` discovers and launches scripts; `package-project.py`
   packages the working tree and a shared portable runtime.
   Run `package-project.py` only when the user explicitly requests packaging.
 - Some tools can also be launched by hotkeys handled by Karabiner-Elements on macOS or AutoHotkey on Windows.
-- Root `launcher-config.yaml` defines launcher discovery rules;
-  `~/.config/PersonalScripts/launcher-config.patch.yaml` holds optional overrides. User
+- Root `launcher-config.yaml` defines public launcher rules. Both launchers
+  merge optional `tools/private/launcher-config-private.yaml` additions before
+  applying `~/.config/PyOmniToolbox/launcher-config.patch.yaml` overrides. User
   `launcher.yaml` stores extra script roots. When using Conda, the shell wrappers
   read the environment name from `conda-env.txt` in the shared user configuration directory.
 - Whenever adding a feature, renaming a tool, or converting a tool to a GUI,
-  update `launcher-config.yaml` in the same change, including affected discovery,
+  update the owning launcher configuration in the same change, including affected discovery,
   platform exclusions, `gui-tools-list` and `elevation-needed-list`. Never add
   unnecessary comments when editing `launcher-config.yaml`.
 - Read the affected module/package's README and sample configuration as needed.
@@ -57,8 +63,8 @@ After context compaction, reread this file before project work.
 With Conda as the fallback:
 
 ```text
-conda run -n base python run-script.py --list
-conda run -n base python run-script.py <name> [args...]
+conda run -n base python pyomni.py --list
+conda run -n base python pyomni.py <name> [args...]
 ```
 
 ## Shared utilities and configuration
@@ -145,7 +151,7 @@ conda run -n base python run-script.py <name> [args...]
   the elevated child's exit status. The helper returns only when already elevated and exits on failure. Bash
   entries that require elevation on the current platform check `EUID` and use
   `exec sudo -u root bash "$0" "$@"` with the original arguments. Keep the tool's
-  path and platform scope in sync with `elevation-needed-list` in `launcher-config.yaml`.
+  path and platform scope in sync with the owning launcher's `elevation-needed-list`.
 - Catch Ctrl+C at the entry boundary with
   `Console.print_keyboard_interrupt_message_and_exit()`; allow cleanup before
   it and do not swallow cancellation in retry loops.
@@ -369,9 +375,10 @@ can print `HELP` directly. Private implementation modules do not need a CLI.
 
 ## Python dependency declarations
 
-- Declare third-party Python runtime dependencies for the launcher and all tools
-  in `requirements.txt`, including research scripts and optional features. Use
-  environment markers for platform-specific packages.
+- Declare third-party Python runtime dependencies for the launcher and public
+  tools in `requirements.txt`, including optional features. Keep private tool
+  dependencies in `tools/private/requirements.txt`. Use environment markers for
+  platform-specific packages.
 - Put dependencies used only for internal development, testing, or building
   executables in `requirements-internal.txt`.
 - Prefer unpinned requirements or a justified compatible version range. Do not

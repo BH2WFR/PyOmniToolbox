@@ -46,7 +46,7 @@ class ReloadRequest:
         """Start the GUI entry directly so it can report its own initialization errors."""
         mode = LaunchMode.ELEVATED if self.elevated else LaunchMode.UNELEVATED
         value = f"{mode.name.lower()}:{self.port}:{self.token.hex}"
-        _launch_python([str(ROOT / "run-script-gui.py"), "--_reload", value],
+        _launch_python([str(ROOT / "pyomni-gui.py"), "--_reload", value],
                        gui=True, mode=mode, prefer_terminal=False)
 
     def reply(self, ready: bool) -> bytes:

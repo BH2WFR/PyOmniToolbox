@@ -22,7 +22,7 @@ from .state import DARK_THEME, LIGHT_THEME, KeyboardState, LeftKeyMode, WindowLa
 A = cast(Any, AppKit)
 F = cast(Any, Foundation)
 
-SHOW_NOTIFICATION = "PersonalScripts.ScreenKeyboard.Show"
+SHOW_NOTIFICATION = "PyOmniToolbox.ScreenKeyboard.Show"
 
 
 @cache
@@ -427,7 +427,7 @@ def run(force_layer: LeftKeyMode | None = None, warning: str = "") -> int:
     notifications.addObserver_selector_name_object_suspensionBehavior_(
         controller, "showRequested:", SHOW_NOTIFICATION, None, F.NSNotificationSuspensionBehaviorDeliverImmediately)
     try:
-        with (Path(F.NSTemporaryDirectory()) / "PersonalScripts.ScreenKeyboard.lock").open("a+b") as lock:
+        with (Path(F.NSTemporaryDirectory()) / "PyOmniToolbox.ScreenKeyboard.lock").open("a+b") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:

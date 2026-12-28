@@ -33,7 +33,7 @@ def _load_entry(name: str, filename: str) -> ModuleType:
     return module
 
 
-launcher = _load_entry("rclone_launcher_test_target", "run-script.py")
+launcher = _load_entry("rclone_launcher_test_target", "pyomni.py")
 
 
 class PackageIntegrationTests(unittest.TestCase):

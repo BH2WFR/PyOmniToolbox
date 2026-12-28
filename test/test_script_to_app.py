@@ -44,8 +44,8 @@ class LauncherWorkflowTests(unittest.TestCase):
         for platform in ("win32", "darwin"):
             with self.subTest(platform=platform), patch.object(sys, "platform", platform), \
                     patch.dict(os.environ, {"ProgramFiles": str(self.root / "Program Files")}):
-                expected = (str(self.root / "Program Files/PersonalScripts") if platform == "win32"
-                            else os.path.expanduser("~/Applications/PersonalScripts"))
+                expected = (str(self.root / "Program Files/PyOmniToolbox") if platform == "win32"
+                            else os.path.expanduser("~/Applications/PyOmniToolbox"))
                 self.assertEqual(app._resolve_output_dir(None), expected)
                 self.assertEqual(app._resolve_output_dir(str(self.root)), str(self.root))
 

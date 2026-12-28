@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Implementation notes.
 
-Read launcher-config.yaml from the project and its optional patch from the user
-configuration directory. User script roots come from ConfigStore's launcher.yaml.
+Both launchers share the project, private and user rules in launcher.catalog.
+User script roots come from ConfigStore's launcher.yaml.
 Python tools share the launcher's interpreter.
 Discovery preserves context-aware ignore rules, recursive matching and argument forwarding.
 """
@@ -18,11 +18,11 @@ from launcher.process import split_arguments
 from launcher.catalog import (
     CONFIG_FILE_NAME, ENV_INFO_FLAG, LAUNCHER_CONFIG, SCRIPT_TYPE_KEYS,
     _HighlightRule, _LauncherConfig, _detect_platform, _get_project_dir, _is_ignored,
-    _load_launcher_config, _resolve_additional_directories, find_scripts,
+    _load_launcher_config, _resolve_additional_directories, find_scripts, initialize_launcher_settings,
 )
 
 
-HELP = f"""{FLYellow}PERSONAL SCRIPT LAUNCHER{CRst}
+HELP = f"""{FLYellow}PyOmniToolbox Launcher{CRst}
 
 Discover and run tools by name or number across configured script directories,
 with platform filtering. Python tools use the interpreter running this launcher.
@@ -31,7 +31,7 @@ with platform filtering. Python tools use the interpreter running this launcher.
   Python 3.13+, PyYAML, pathspec; the selected tool's runtime and dependencies.
 
 {FLYellow}Usage:{CRst}
-  python run-script.py [--env-info] [--list | SCRIPT [ARGS...]]
+  python pyomni.py [--env-info] [--list | SCRIPT [ARGS...]]
   Omit SCRIPT for interactive selection. Launcher options precede SCRIPT.
 """
 
@@ -408,8 +408,7 @@ def main() -> int:
         print(HELP)
         return 0
     try:
-        ConfigStore.initialize()
-        ConfigStore(LAUNCHER_CONFIG).ensure({"additional-paths": []})
+        initialize_launcher_settings()
     except (OSError, ImportError, ValueError) as exc:
         print(f"{FLRed}Cannot load launcher settings:{CRst} {exc}", file=sys.stderr)
         return 2
@@ -423,7 +422,7 @@ def main() -> int:
 
     Environment.prepend_path(config.extra_env_paths)
 
-    Console.print_banner("PERSONAL SCRIPT LAUNCHER")
+    Console.print_banner("PyOmniToolbox Launcher")
     Environment.print_env_info(
         probe_versions=probe_versions, show_elevation=True
     )

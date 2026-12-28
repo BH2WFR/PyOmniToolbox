@@ -46,11 +46,13 @@ RUNTIME = ROOT / "deps" / "python"
 REQUIREMENTS = ROOT / "requirements.txt"
 PYTHON_VERSION = "3.13"
 TARGET = f"{sys.platform}-{platform.machine().lower()}"
-RECEIPT = ".personalscripts-runtime"
+RECEIPT = ".pyomnitoolbox-runtime"
+LEGACY_RECEIPT = ".personalscripts-runtime"
+PRIVATE_DIRECTORY = Path("tools/private")
 ROOT_FILES = (
-    "run-script.py", "run-script.ps1", "run-script.sh", "run-script.bat", "run-script.command",
-    "run-script-gui.py", "run-script-gui.ps1", "run-script-gui.sh", "run-script-gui.bat",
-    "run-script-gui.command", "launcher-config.yaml",
+    "pyomni.py", "pyomni.ps1", "pyomni.sh", "pyomni.bat", "pyomni.command",
+    "pyomni-gui.py", "pyomni-gui.ps1", "pyomni-gui.sh", "pyomni-gui.bat",
+    "pyomni-gui.command", "launcher-config.yaml",
     "requirements.txt", "README.md", "README_zh.md", "Environmental_Variables.md", "LICENSE",
 )
 
@@ -84,7 +86,7 @@ def check_runtime(directory: Path) -> None:
     subprocess.run(["uv", "pip", "check", "--python", python], check=True)
     env = dict(os.environ, PYTHONNOUSERSITE="1", PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
     env.pop("PYTHONHOME", None)
-    subprocess.run([python, ROOT / "run-script.py", "--list"], env=env, cwd=ROOT,
+    subprocess.run([python, ROOT / "pyomni.py", "--list"], env=env, cwd=ROOT,
                    stdout=subprocess.DEVNULL, check=True)
 
 
@@ -104,6 +106,9 @@ def prepare_runtime(refresh: bool) -> None:
     signature = f"{runtime_id} {hashlib.sha256(REQUIREMENTS.read_bytes()).hexdigest()}\n"
     marker = RUNTIME / RECEIPT
     missing = runtime_missing()
+    if not missing and not marker.exists():
+        # Reuse a portable installation created before the project rename.
+        marker = RUNTIME / LEGACY_RECEIPT
     if not missing and (Paths.is_symlink_or_junction(RUNTIME) or not marker.is_file()):
         raise ValueError(f"{RUNTIME} already exists outside this packager's management.")
     if not missing and not refresh:
@@ -147,12 +152,15 @@ def prepare_runtime(refresh: bool) -> None:
 
 
 def release_files(with_resources: bool) -> Iterator[Path]:
-    """Select tracked project files and local runtime assets for this archive."""
+    """Exclude the private repository even if its files were added to the index."""
     yield from (ROOT / name for name in ROOT_FILES)
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "tools", "utils", "launcher"], cwd=ROOT)
     for entry in tracked.split(b"\0"):
         if entry:
-            path = ROOT / os.fsdecode(entry)
+            relative = Path(os.fsdecode(entry))
+            if relative.is_relative_to(PRIVATE_DIRECTORY):
+                continue
+            path = ROOT / relative
             if os.path.lexists(path):
                 yield path
 
@@ -173,10 +181,19 @@ def release_files(with_resources: bool) -> Iterator[Path]:
                     yield parent / name
 
 
+def _validate_archive_target(path: Path) -> None:
+    """Reject links that would expose private files or leave the project."""
+    target = path.resolve()
+    if not target.is_relative_to(ROOT):
+        raise ValueError(f"Resource link points outside the project: {path}")
+    if target.is_relative_to(ROOT / PRIVATE_DIRECTORY):
+        raise ValueError(f"Resource link points into the private repository: {path}")
+
+
 def write_archive(with_resources: bool) -> Path:
     """Stream files into a temporary archive, then publish the completed archive."""
     windows = os.name == "nt"
-    filename = f"PersonalScripts-{TARGET}" + (".zip" if windows else ".tar.gz")
+    filename = f"PyOmniToolbox-{TARGET}" + (".zip" if windows else ".tar.gz")
     with staging_directory(BUILD, "archive") as stage:
         archive = stage / filename
         if windows:
@@ -184,14 +201,15 @@ def write_archive(with_resources: bool) -> Path:
                 for path in release_files(with_resources):
                     if path.is_junction():
                         raise ValueError(f"Archive entry is a junction: {path}")
-                    if not path.resolve().is_relative_to(ROOT):
-                        raise ValueError(f"Resource link points outside the project: {path}")
+                    _validate_archive_target(path)
                     out.write(path, path.relative_to(ROOT))
         else:
             with tarfile.open(archive, "w:gz", compresslevel=1) as tar:
                 for path in release_files(with_resources):
-                    if path.is_symlink() and (path.readlink().is_absolute() or not path.resolve().is_relative_to(ROOT)):
-                        raise ValueError(f"Resource link is not portable: {path}")
+                    if path.is_symlink():
+                        if path.readlink().is_absolute():
+                            raise ValueError(f"Resource link is not portable: {path}")
+                        _validate_archive_target(path)
                     tar.add(path, arcname=path.relative_to(ROOT), recursive=False)
         destination = BUILD / filename
         archive.replace(destination)

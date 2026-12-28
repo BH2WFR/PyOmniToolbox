@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Desktop entry point for the shared PersonalScripts catalog."""
+"""Desktop entry point for the shared PyOmniToolbox catalog."""
 
 import sys
 
@@ -7,7 +7,7 @@ from utils import *
 from launcher.process import ReloadRequest
 
 
-HELP = """PERSONALSCRIPTS GUI LAUNCHER
+HELP = """PyOmniToolbox GUI Launcher
 
 Browse project tools by directory or category and run them with optional arguments
 and standard or elevated privileges.
@@ -17,13 +17,13 @@ Requirements:
   Command-line tools and Linux elevation requests require a desktop terminal.
 
 Usage:
-  python run-script-gui.py
+  python pyomni-gui.py
 """
 
 
 def _show_qt_error(error: Exception) -> None:
     """Report a failed Qt import or initialization before a Qt dialog is available."""
-    title = "Cannot open PersonalScripts Launcher"
+    title = "Cannot open PyOmniToolbox"
     message = f"Cannot start PySide6 in {sys.executable}. Check the project requirements.\n\n{error}"
     try:
         if sys.platform == "win32":
@@ -64,7 +64,7 @@ def main() -> int:
         elevated = System.is_elevated()
         if request and elevated != request.elevated:
             raise RuntimeError("The launcher did not start with the requested privileges.")
-        name = "ps-launcher-admin" if elevated else "ps-launcher-user"
+        name = "pyomni-launcher-admin" if elevated else "pyomni-launcher-user"
         with desktop_session(name, foreground=True) as session:
             if session is not None:
                 configure_qt_application(application)
@@ -86,7 +86,7 @@ def main() -> int:
                 request.notify(True)
             return application.exec() if session is not None else 0
     except Exception as exc:
-        QMessageBox.critical(None, "Cannot open PersonalScripts Launcher", str(exc) or type(exc).__name__)
+        QMessageBox.critical(None, "Cannot open PyOmniToolbox", str(exc) or type(exc).__name__)
         if request:
             request.notify(False)
         return 1

@@ -22,7 +22,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-SPEC = importlib.util.spec_from_file_location("launcher_utils_test_target", ROOT / "run-script.py")
+SPEC = importlib.util.spec_from_file_location("launcher_utils_test_target", ROOT / "pyomni.py")
 assert SPEC is not None and SPEC.loader is not None
 launcher = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = launcher
@@ -58,6 +58,80 @@ class ScratchCase(unittest.TestCase):
             "extra-env-paths": {"all-platforms": ["deps", "missing-dep", "./deps"]},
         }
         (self.root / "launcher-config.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+
+
+class PrivateConfigTests(ScratchCase):
+    """Load private additions without disturbing public rules or user overrides."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.private = self.root / "tools/private/launcher-config-private.yaml"
+        self.private.parent.mkdir()
+
+    def test_private_rules_extend_public_rules_before_user_patch(self) -> None:
+        path = self.root / "launcher-config.yaml"
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        document.update({
+            "ignore-list": {"all-platforms": ["public/lib/"], "platform-specific": {"linux": ["public/win.py"]}},
+            "gui-tools-list": ["public/window.py"],
+            "elevation-needed-list": ["public/task.py"],
+            "keep-terminal-after-exit": ["public/task.py"],
+            "category-aliases": {"public/task.py": ["Other"]},
+        })
+        path.write_text(yaml.safe_dump(document), encoding="utf-8")
+        for folder in ("public", "private"):
+            directory = self.root / "tools" / folder
+            (directory / "lib").mkdir(parents=True)
+            for name in ("window.py", "task.py", "win.py", "lib/helper.py"):
+                (directory / name).touch()
+        self.private.write_text(yaml.safe_dump({
+            "ignore-list": {
+                "all-platforms": ["private/lib/"],
+                "platform-specific": {"linux": ["private/win.py"]},
+                "arch-specific": {"arm64": {"linux": ["private/intel.py"]}},
+                "linux-gui-specific": {"wayland": ["private/x11.py"]},
+            },
+            "gui-tools-list": ["private/window.py"],
+            "elevation-needed-list": {"linux": ["private/task.py"]},
+            "extra-env-paths": {"all-platforms": ["./tools/private", "./deps"]},
+            "category-aliases": {"private/task.py": ["Public"]},
+            "keep-terminal-after-exit": ["private/task.py"],
+        }), encoding="utf-8")
+        with (patch("launcher.catalog._platform_key", return_value="linux"),
+              patch("launcher.catalog._architecture_key", return_value="arm64"),
+              patch.object(launcher.System, "get_linux_gui", return_value="wayland")):
+            config = launcher._load_launcher_config(str(self.root))
+        entries = {Path(t.relative_path).as_posix(): t for t in discover_tools(config.script_root, config)}
+        self.assertEqual(len(entries), 6)
+        for folder in ("public", "private"):
+            self.assertTrue(entries[f"{folder}/window.py"].gui)
+            self.assertTrue(entries[f"{folder}/task.py"].elevated)
+            self.assertTrue(entries[f"{folder}/task.py"].keep_terminal_after_exit)
+            self.assertTrue(entries[f"{folder}/win.py"].unavailable)
+        self.assertTrue(config.ignore_spec.match_file("private/x11.py"))
+        self.assertTrue(config.ignore_spec.match_file("private/intel.py"))
+        self.assertEqual(config.extra_env_paths, (str(self.root / "deps"), str(self.private.parent)))
+        self.assertEqual(config.category_aliases, {"public/task.py": ["Other"], "private/task.py": ["Public"]})
+        override = self.root / "user-config/launcher-config.patch.yaml"
+        override.parent.mkdir()
+        override.write_text("gui-tools-list: []\n", encoding="utf-8")
+        config = launcher._load_launcher_config(str(self.root))
+        self.assertFalse(config.gui_spec.match_file("public/window.py"))
+        self.assertFalse(config.gui_spec.match_file("private/window.py"))
+        self.assertTrue(config.elevation_spec.match_file("public/task.py"))
+
+    def test_private_file_is_optional_and_limited_to_private_rules(self) -> None:
+        for data in ("", "ignore-list: {all-platforms: null}", "gui-tools-list: []"):
+            self.private.write_text(data, encoding="utf-8")
+            self.assertEqual(launcher._load_launcher_config(str(self.root)).script_root, str(self.root / "tools"))
+        for data in ("launcher: {script-root: elsewhere}", "ignore-list: [", "gui-tools-list: [public/tool.py]",
+                     "elevation-needed-list: [private/../public/tool.py]"):
+            with self.subTest(data=data), self.assertRaisesRegex(ValueError, "launcher-config-private.yaml"):
+                self.private.write_text(data, encoding="utf-8")
+                launcher._load_launcher_config(str(self.root))
+        self.private.unlink()
+        self.private.parent.rmdir()
+        self.assertEqual(launcher._load_launcher_config(str(self.root)).script_root, str(self.root / "tools"))
 
 
 class PathTests(ScratchCase):
@@ -263,6 +337,15 @@ class CondaTests(ScratchCase):
 class LauncherTests(ScratchCase):
     """Protect pass-through arguments, shell policy, stdin support, and exit codes."""
 
+    def test_multimedia_cropper_help_works_without_image_dependencies(self) -> None:
+        entry = ROOT / "tools/multimedia/image-cropper.py"
+        with (patch.dict(sys.modules, {"cv2": None, "numpy": None}),
+              patch.object(sys, "argv", []), patch.object(sys, "path", sys.path.copy()),
+              patch("builtins.input", side_effect=AssertionError("Unexpected prompt")),
+              contextlib.redirect_stdout(io.StringIO()) as output):
+            self.assertEqual(dispatcher.run_py_script(str(entry), ["--help"]), 0)
+        self.assertIn("IMAGE CROPPER", output.getvalue())
+
     def test_pause_follows_tool_exit_and_preserves_arguments_and_status(self) -> None:
         script = self.root / "exit probe.py"
         result = self.root / "arguments.json"
@@ -316,7 +399,7 @@ class LauncherTests(ScratchCase):
                 if selector == "sample":
                     answer += "1\n"  # Choose the second matching basename.
                 with self.subTest(selector=selector, interactive=interactive), \
-                        patch.object(sys, "argv", ["run-script.py", *argv]), \
+                        patch.object(sys, "argv", ["pyomni.py", *argv]), \
                         patch.object(sys, "stdin", io.StringIO(answer)), \
                         patch.object(launcher, "execute", return_value=17) as execute, \
                         contextlib.redirect_stdout(io.StringIO()) as stdout:
@@ -340,7 +423,7 @@ class LauncherTests(ScratchCase):
         with patch.object(launcher, "_get_project_dir", return_value=str(self.root)), \
                 patch.object(launcher.Environment, "resolve_conda_python") as resolve, \
                 patch.object(launcher.Environment, "print_env_info") as info, \
-                patch.object(sys, "argv", ["run-script.py"]), \
+                patch.object(sys, "argv", ["pyomni.py"]), \
                 patch.object(sys, "stdin", io.StringIO("example --env=target-argument value\n")), \
                 patch.object(sys, "path", list(sys.path)), patch.object(launcher.ConfigStore, "load", return_value={"conda-environment": "legacy"}), \
                 patch.object(subprocess, "run") as run, contextlib.redirect_stdout(stdout):
@@ -358,17 +441,45 @@ class LauncherTests(ScratchCase):
                           "def main():\n    print(sys.executable, repr(sys.argv))\n    return STATUS\n", encoding="utf-8")
         args = ["a b", 'a"b', "", "--env=tool-option"]
         stdout = io.StringIO()
-        with patch.object(sys, "argv", ["run-script.py", "--env-info", "example", *args]), patch.object(sys, "path", sys.path.copy()), \
+        with patch.object(sys, "argv", ["pyomni.py", "--env-info", "example", *args]), patch.object(sys, "path", sys.path.copy()), \
                 patch.object(launcher, "_get_project_dir", return_value=str(self.root)), \
                 patch.object(launcher.Environment, "print_env_info") as info, contextlib.redirect_stdout(stdout):
             self.assertEqual(launcher.main(), 29)
         self.assertIn(f"{sys.executable} {[str(script), *args]!r}", stdout.getvalue())
         info.assert_called_once_with(probe_versions=True, show_elevation=True)
 
+    def test_first_launch_copies_before_loading_overrides_once(self) -> None:
+        previous = self.root / "PersonalScripts"
+        previous.mkdir()
+        override = b"ignore-list:\n    all-platforms: [hidden.py]\n"
+        (previous / "launcher-config.patch.yaml").write_bytes(override)
+        (self.root / "tools/hidden.py").touch()
+        (self.root / "tools/visible.py").touch()
+        current = self.root / "PyOmniToolbox"
+        with (patch.object(launcher.ConfigStore, "directory", return_value=current),
+              patch.object(launcher, "_get_project_dir", return_value=str(self.root)),
+              patch.object(launcher.Environment, "print_env_info"), patch.dict(os.environ),
+              patch.object(sys, "argv", ["pyomni.py", "--help"]), contextlib.redirect_stdout(io.StringIO())):
+            self.assertEqual(launcher.main(), 0)
+            self.assertFalse(current.exists())
+            sys.argv[1] = "--list"
+            for first in (True, False):
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(launcher.main(), 0)
+                text = output.getvalue()
+                self.assertEqual("Copied settings from" in text, first)
+                if first:
+                    self.assertIn(str(previous), text)
+                    self.assertIn(str(current), text)
+                self.assertIn("visible.py", text)
+                self.assertNotIn("hidden.py", text)
+        self.assertEqual((current / "launcher-config.patch.yaml").read_bytes(), override)
+        self.assertEqual(list(previous.iterdir()), [previous / "launcher-config.patch.yaml"])
+
     def test_default_list_has_no_subprocess_version_probes(self) -> None:
         (self.root / "tools/example.py").touch()
         with patch.object(launcher, "_get_project_dir", return_value=str(self.root)), \
-                patch.object(sys, "argv", ["run-script.py", "--list"]), \
+                patch.object(sys, "argv", ["pyomni.py", "--list"]), \
                 patch.dict(os.environ, {"LAUNCHER_TEST_PATHS": ""}), \
                 patch.object(subprocess, "run") as run, contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(launcher.main(), 0)

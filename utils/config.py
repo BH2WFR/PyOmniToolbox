@@ -18,7 +18,8 @@ import tempfile
 import threading
 from typing import Any, Iterator, TextIO
 
-APP_DIRECTORY_NAME = "PersonalScripts"
+APP_DIRECTORY_NAME = "PyOmniToolbox"
+_LEGACY_DIRECTORY_NAME = "PersonalScripts"
 CONFIG_PARENT_NAME = ".config"
 GENERAL_CONFIG = "config.yaml"
 _THREAD_LOCKS: dict[str, threading.Lock] = {}
@@ -141,6 +142,29 @@ class ConfigStore:
     def directory() -> Path:
         """Return the invoking user's ~/.config/application directory, also under sudo."""
         return ConfigStore.user_home() / CONFIG_PARENT_NAME / APP_DIRECTORY_NAME
+
+    @staticmethod
+    def copy_legacy_directory() -> tuple[Path, Path] | None:
+        """Copy the old settings tree on launcher startup, before any default files.
+
+        Return the source and destination only after publishing a new copy.
+        Preserve existing directories, including empty ones. Propagate I/O
+        errors so initialization cannot hide a failed migration.
+        """
+        destination = ConfigStore.directory()
+        if os.path.lexists(destination):
+            return None
+        source = destination.with_name(_LEGACY_DIRECTORY_NAME)
+        from . import _config_migration
+
+        user = _ConfigUser.sudo_invoker()
+        if user is None:
+            copied = _config_migration.copy_if_missing(source, destination)
+        else:
+            result = user.run([sys.executable, "-I", "-S", _config_migration.__file__,
+                               str(source), str(destination)])
+            copied = result.strip() == b"copied"
+        return (source, destination) if copied else None
 
     @staticmethod
     def _file_user(path: Path) -> _ConfigUser | None:

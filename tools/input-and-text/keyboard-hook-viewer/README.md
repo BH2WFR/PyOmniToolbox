@@ -5,7 +5,7 @@ authorized automation. Obtain permission from affected users. Do not use for
 covert surveillance, credential collection or other unauthorized activity.
 Users are responsible for their use and its consequences.
 
-Run `../keyboard-hook-viewer.py` directly or select it in `run-script.py`.
+Run `../keyboard-hook-viewer.py` directly or select it in `pyomni.py`.
 The entry owns `HELP` and handles help before loading the package.
 The entry loads this package as `personal_keyboard_hook_viewer`; the launcher lists only that entry.
 

@@ -16,8 +16,8 @@ if TYPE_CHECKING:
     # These COM interface types are supplied only by the pywin32 stubs.
     from _win32typing import PyIPersistFile, PyIShellLink  # pyright: ignore[reportMissingModuleSource]
 
-NAME = "PersonalScripts Launcher"
-BUNDLE_ID = "org.personalscripts.launcher"
+NAME = "PyOmniToolbox"
+BUNDLE_ID = "org.pyomnitoolbox.launcher"
 
 
 def windows_shortcut(programs: Path) -> Path:
@@ -38,7 +38,7 @@ def windows_shortcut(programs: Path) -> Path:
         if link.GetDescription() != NAME:
             raise FileExistsError(f"A different shortcut already exists at {target}.")
     link.SetPath(str(windows_python(True)))
-    link.SetArguments(subprocess.list2cmdline([str(ROOT / "run-script-gui.py")]))
+    link.SetArguments(subprocess.list2cmdline([str(ROOT / "pyomni-gui.py")]))
     link.SetWorkingDirectory(str(ROOT))
     link.SetDescription(NAME)
     # Stage alongside the destination so the link inherits the Programs folder ACL.
@@ -60,7 +60,7 @@ def mac_shortcut(applications: Path) -> Path:
         bundle = Path(directory) / target.name
         script = bundle / entry
         script.parent.mkdir(parents=True)
-        script.write_text("#!/bin/bash\nexec " + shlex.join([sys.executable, str(ROOT / "run-script-gui.py")])
+        script.write_text("#!/bin/bash\nexec " + shlex.join([sys.executable, str(ROOT / "pyomni-gui.py")])
                           + ' "$@"\n', encoding="utf-8", newline="\n")
         script.chmod(0o755)
         info = {"CFBundleName": NAME, "CFBundleIdentifier": BUNDLE_ID, "CFBundleExecutable": "launcher",

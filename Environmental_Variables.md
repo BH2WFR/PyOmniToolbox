@@ -1,10 +1,18 @@
 # User Configuration and Native Environment Variables
 
 Project settings use `utils.ConfigStore`, not custom environment variables.
-All platforms use `~/.config/PersonalScripts`; the application directory name is
+All platforms use `~/.config/PyOmniToolbox`; the application directory name is
 owned by `APP_DIRECTORY_NAME` in `utils/config.py`. Call `ConfigStore.directory()`
 in code instead of reproducing that path. `ConfigStore.initialize()` creates only
-a missing general config.yaml; each application owns its own filename and initialization.
+a missing general config.yaml. Each application owns its own filename and initialization.
+
+Before creating defaults, `pyomni` and `pyomni-gui` copy the entire
+`~/.config/PersonalScripts/` tree if it exists and `~/.config/PyOmniToolbox`
+does not. They report a successful copy in the console and leave the original
+untouched. When choosing Conda before Python starts, the shell wrappers use
+the old `conda-env.txt` only under the same condition. An existing destination
+always wins, even if it lacks that file. Help and standalone tools do not
+trigger the copy.
 
 On macOS and Linux, a process running as root under `sudo` uses `SUDO_UID` to
 look up the invoking account's home directory. New configuration directories,
@@ -22,9 +30,17 @@ YAML files and lock files belong to that user. A direct root session without
 | `llm.yaml` | `active_source` selects the last URL; `sources` maps canonical endpoints to model/parameters and encrypted `api_key` / `balance_key`. `reasoning_effort` defaults to `auto` (enabled); `default` omits controls, `none` disables, or select a supported `minimal`/`low`/`medium`/`high`/`xhigh`/`max` level. Owned by utils.Llm. Startup/Load reads; Save/window close writes. |
 | `conda-env.txt` | One UTF-8 environment name for the shell wrappers when using Conda. Missing or blank selects `base`. Bundled and directly invoked Python bypass this file. |
 | `launcher.yaml` | `additional-paths` lists extra script directories (default empty). Relative paths use the repository root. The GUI saves `prefer-windows-terminal` (boolean, default `true`) here for console launches on Windows. |
-| `launcher-config.patch.yaml` | Optional overrides for the project's `launcher-config.yaml`. Mappings merge recursively, lists and scalar values replace the defaults, and relative paths use the project root. |
+| `launcher-config.patch.yaml` | User overrides apply after the project and optional private launcher rules. Mappings merge recursively. Lists and scalar values replace the merged defaults. |
 | `rclone-sync.yaml` | Actual task schema, or a redirect-only mapping to an external schema. |
 | `run-commands.yaml` | `command-runner` task schema, or a redirect-only mapping to an external schema. |
+
+Both launchers load `launcher-config.yaml` from the project root. An optional
+`tools/private/launcher-config-private.yaml` extends six sections before user
+overrides apply. These are `ignore-list`, `gui-tools-list`, `elevation-needed-list`,
+`extra-env-paths`, `category-aliases` and `keep-terminal-after-exit`. Nested maps
+merge and lists append in order. Tool paths use the same base as the public
+rules, for example `private/example.py` under `tools/`. Relative entries in
+`extra-env-paths` use the project root.
 
 Explicit command-line options override the relevant user configuration fields.
 No custom environment-variable fallback is retained. Native `PATH`, Conda,

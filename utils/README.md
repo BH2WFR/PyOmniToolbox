@@ -17,7 +17,7 @@ ownership and public exports.
 
 | Topic | Public interface | Canonical modules |
 | --- | --- | --- |
-| [Configuration](docs/config.md) | ConfigStore (per-user settings, including under sudo), ConfigBusyError, EncryptedValue | [config.py](config.py) |
+| [Configuration](docs/config.md) | ConfigStore (per-user settings and first-launch migration, including under sudo), ConfigBusyError, EncryptedValue | [config.py](config.py) |
 | [Environment, system and paths](docs/runtime.md) | Environment, PythonEnvironment, RuntimeKind, System, LinuxGui, DiskInfo, DiskScan, Paths (including link detection, path comparison and project dependency locations) | [environment.py](environment.py), [system.py](system.py), [paths.py](paths.py) |
 | [Console and interaction](docs/terminal.md) | Console, Progress, Input, RangeParity, Menu, MenuOption, Cursor, CmdCheck, ANSI constants | [console.py](console.py), [progress.py](progress.py), [input.py](input.py), [menu.py](menu.py), [menu_option.py](menu_option.py), [cursor.py](cursor.py), [cmd_check.py](cmd_check.py), [ansi.py](ansi.py) |
 | [PDF](docs/pdf.md) | Pdf, PdfBookmark, PdfPasswordRequired, PdfProtection | [pdf.py](pdf.py) |

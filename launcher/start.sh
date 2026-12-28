@@ -48,7 +48,12 @@ if command -v "$conda_cmd" >/dev/null 2>&1; then
         echo 'Cannot resolve the invoking user home directory.' >&2
         exit 1
     fi
-    config_file="$user_home/.config/PersonalScripts/conda-env.txt"
+    # On first launch, use the existing environment to run the Python migration.
+    config_dir="$user_home/.config/PyOmniToolbox"
+    if [[ ! -e $config_dir && ! -L $config_dir && -d $user_home/.config/PersonalScripts ]]; then
+        config_dir="$user_home/.config/PersonalScripts"
+    fi
+    config_file="$config_dir/conda-env.txt"
     name=base
     if [[ -e $config_file ]]; then
         value="$(cat -- "$config_file")"

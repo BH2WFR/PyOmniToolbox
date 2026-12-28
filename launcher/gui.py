@@ -10,7 +10,7 @@ from uuid import uuid4
 from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtNetwork import QHostAddress, QUdpSocket
 
-from utils import ConfigStore, Environment, FLYellow, System
+from utils import Environment, FLYellow, System
 from utils.qt_button_icons import ButtonIcon
 from utils.gui_colors import TextColor
 from utils.qt_styles import (
@@ -18,7 +18,8 @@ from utils.qt_styles import (
 )
 from utils.qt_widgets import monospace_ui_font, set_bold, set_compact_table_rows
 from launcher.catalog import (
-    CONFIG_FILE_NAME, LAUNCHER_CONFIG, Tool, _load_launcher_config, _resolve_additional_directories, discover_tools,
+    CONFIG_FILE_NAME, Tool, _load_launcher_config, _resolve_additional_directories, discover_tools,
+    initialize_launcher_settings,
 )
 from launcher.process import ROOT, LaunchMode, ReloadRequest, launch_tool, split_arguments
 from launcher.shortcuts import install_shortcut
@@ -215,9 +216,7 @@ class Launcher:
     """Connect the Designer form to the shared catalog and desktop launch actions."""
 
     def __init__(self) -> None:
-        self.store = ConfigStore(LAUNCHER_CONFIG)
-        ConfigStore.initialize()
-        self.store.ensure({"additional-paths": []})
+        self.store = initialize_launcher_settings()
         self.window = window = QtWidgets.QMainWindow()
         self.ui = ui = Ui_LauncherWindow()
         ui.setupUi(window)
@@ -391,7 +390,7 @@ class Launcher:
         try:
             self.populate()
         except Exception as exc:
-            QtWidgets.QMessageBox.critical(self.window, "Cannot refresh PersonalScripts Launcher",
+            QtWidgets.QMessageBox.critical(self.window, "Cannot refresh PyOmniToolbox",
                                           str(exc) or type(exc).__name__)
             self.window.close()
             QtWidgets.QApplication.exit(1)

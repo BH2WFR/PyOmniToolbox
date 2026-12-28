@@ -134,8 +134,8 @@ and the total local footprint, with Download / Repair, Verify, Delete and Open
 folder actions. The local inventory is offline; only Download contacts the model
 host. Downloaded PP-OCRv5 mobile recognizers live in
 `deps/ocr-models/` under the project root. To reuse existing downloads, copy the
-`.onnx` files from `~/.config/PersonalScripts/models/pdf-ocr/` into this directory
-and the `LaTeX_OCR_rec/` folder from `~/.config/PersonalScripts/models/image-ocr/`
+`.onnx` files from `~/.config/PyOmniToolbox/models/pdf-ocr/` into this directory
+and the `LaTeX_OCR_rec/` folder from `~/.config/PyOmniToolbox/models/image-ocr/`
 alongside them. Korean is about 12.9 MiB; Thai is about
 7.55 MiB. These are model-file sizes, excluding shared runtime packages.
 

@@ -83,7 +83,7 @@ class MacAppTests(unittest.TestCase):
         self.assertIn("trap 'rm -f", captured[0])
 
     def test_unicode_names_have_valid_distinct_ids_and_preserved_display_names(self) -> None:
-        names = ("图片 查看器.app", "信号 查看器.app", "Viewer_1.app", "my.app.viewer.app")
+        names = ("图片 查看器.app", "日志 查看器.app", "Viewer_1.app", "my.app.viewer.app")
         identifiers = [app._build_bundle_id(name) for name in names]
         self.assertEqual(len(set(identifiers)), len(names))
         self.assertEqual(app._build_bundle_id("Café.app"), app._build_bundle_id("Cafe\u0301.app"))
@@ -103,7 +103,7 @@ class MacAppTests(unittest.TestCase):
             self.assertEqual(info["CFBundleExecutable"], "applet")
 
     def test_confirmation_and_menu_exit_preserve_existing_app(self) -> None:
-        applications = self.root / "Applications/PersonalScripts"
+        applications = self.root / "Applications/PyOmniToolbox"
         existing = applications / "Example.app"
         existing.mkdir(parents=True)
         marker = existing / "keep.txt"
@@ -113,11 +113,13 @@ class MacAppTests(unittest.TestCase):
         for selection, inputs in ((None, ["y"]), ((self.runtime, None), ["y", "n"])):
             output = io.StringIO()
             with patch.object(sys, "platform", "darwin"), \
+                    patch.object(app.System, "restart_elevated") as elevate, \
                     patch.object(app.os.path, "expanduser", side_effect=lambda path: str(applications) if path.startswith("~/Applications/") else path), \
                     patch.object(Environment, "select_python_environment", return_value=selection), \
                     patch.object(app, "_create_app_bundle") as create, \
                     patch("builtins.input", side_effect=inputs), contextlib.redirect_stdout(output):
                 self.assertEqual(app.main(["--target-script", str(target), "--app-name", "Example"]), 0)
+                elevate.assert_called_once()
                 create.assert_not_called()
             self.assertEqual(marker.read_text(encoding="utf-8"), "existing")
             if selection is not None:

@@ -14,7 +14,7 @@ from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .config import ConfigStore
+from .config import APP_DIRECTORY_NAME, ConfigStore
 
 if TYPE_CHECKING:
     from PySide6.QtCore import QObject
@@ -146,7 +146,7 @@ def ensure_usage_descriptions(script: str, *, name: str, bundle_id: str, descrip
         "CFBundleName": name, "CFBundlePackageType": "APPL", "CFBundleVersion": "1",
         **descriptions,
     })
-    cache = ConfigStore.user_home() / "Library/Caches/PersonalScripts" / bundle_id
+    cache = ConfigStore.user_home() / "Library/Caches" / APP_DIRECTORY_NAME / bundle_id
     binary = _bundle_executable(cache, Path(current.executablePath()).resolve(), name, info)
     if sys.orig_argv[0] == str(binary):
         raise OSError(f"macOS could not load the privacy usage descriptions for {name}.")

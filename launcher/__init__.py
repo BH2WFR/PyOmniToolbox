@@ -1,1 +1,1 @@
-"""Shared components for the PersonalScripts launchers."""
+"""Shared components for the PyOmniToolbox launchers."""

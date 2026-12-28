@@ -74,7 +74,8 @@ so a relaunch replays the same script and options. Windows prefers gsudo with
 interactive input, then Windows sudo in inline mode. Settings that force a new
 window or disable input are skipped. Before requesting native UAC elevation,
 a warning dialog identifies `ShellExecuteExW` and recommends `scoop install gsudo`.
-For console tools, UAC starts a hidden helper that attaches to the caller's console before launching
+For console tools, UAC starts a hidden helper that uses the process-local
+`PyOmniToolbox.NativeConsole` type to attach to the caller's console before launching
 the tool. Windows may show its usual consent dialog. A console-less GUI can
 relaunch directly. A console tool needs an attached console for this fallback.
 The caller waits and returns the elevated tool's exit status.

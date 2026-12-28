@@ -39,8 +39,8 @@ if __name__ == "__main__" and sys.argv[1:] in (["--help"], ["-h"]):
 
 
 SUPPORTED_SUFFIXES = frozenset({".exe", ".com"})
-RULE_GROUP = "PersonalScripts Firewall App Blocker"
-RULE_NAME_PREFIX = "PersonalScripts-FAB"
+RULE_GROUP = "PyOmniToolbox Firewall App Blocker"
+RULE_NAME_PREFIX = "PyOmniToolbox-FAB"
 POWERSHELL_TIMEOUT_SECONDS = 120
 ERROR_DETAIL_LIMIT = 300
 
@@ -998,7 +998,7 @@ def _print_removal_rules(rules: Sequence[_FirewallRule]) -> None:
     print()
     print(f"  {FLRed}Complete block rules proposed for removal:{CRst} {len(rules)}")
     for index, rule in enumerate(rules, start=1):
-        owner = "this tool" if rule.group == RULE_GROUP else "external/local"
+        owner = "this tool" if rule.group in (RULE_GROUP, "PersonalScripts Firewall App Blocker") else "external/local"
         print(
             f"  {FLCyan}[{index}]{CRst} "
             f"{_colorize_direction_words(rule.display_name)}"

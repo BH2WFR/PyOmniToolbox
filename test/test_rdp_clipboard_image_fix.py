@@ -52,7 +52,7 @@ class ClipboardRepairTests(unittest.TestCase):
 
     def setUp(self) -> None:
         """Allocate a unique named pasteboard and redirect only the test helper to it."""
-        self.name = f"org.personalscripts.rdp-test.{uuid.uuid4().hex}"
+        self.name = f"org.pyomnitoolbox.rdp-test.{uuid.uuid4().hex}"
         self.pasteboard_expression = f"$.NSPasteboard.pasteboardWithName($({json.dumps(self.name)}))"
         source = app.JXA_SOURCE.replace("$.NSPasteboard.generalPasteboard", self.pasteboard_expression)
         self.source_patch = patch.object(app, "JXA_SOURCE", source)

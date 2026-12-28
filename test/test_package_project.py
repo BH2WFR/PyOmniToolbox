@@ -141,7 +141,7 @@ class ReleaseTests(unittest.TestCase):
             marker = runtime / builder.RECEIPT
             marker.write_text(f"v2 {builder.TARGET} cpython-{builder.PYTHON_VERSION} old\n")
             requirements = Path(folder) / "requirements.txt"
-            requirements.write_text("gmsh\n")
+            requirements.write_text("pathspec\n", encoding="utf-8")
             with (
                 patch.multiple(builder, RUNTIME=runtime, REQUIREMENTS=requirements),
                 patch.object(builder.subprocess, "run") as run,
@@ -165,6 +165,22 @@ class ReleaseTests(unittest.TestCase):
                 builder.prepare_runtime(refresh=False)
                 verify.assert_called_once_with(runtime)
                 self.assertEqual(run.call_count, 2)
+
+    def test_rename_reuses_previous_managed_interpreter(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = Path(directory) / "python"
+            python = builder.interpreter(runtime)
+            python.parent.mkdir(parents=True)
+            python.touch()
+            digest = builder.hashlib.sha256(builder.REQUIREMENTS.read_bytes()).hexdigest()
+            receipt = f"v2 {builder.TARGET} cpython-{builder.PYTHON_VERSION} {digest}\n"
+            (runtime / ".personalscripts-runtime").write_text(receipt, encoding="utf-8")
+            with (patch.object(builder, "RUNTIME", runtime),
+                  patch.object(builder, "check_runtime") as verify,
+                  patch.object(builder.subprocess, "run") as run):
+                builder.prepare_runtime(refresh=False)
+                verify.assert_called_once_with(runtime)
+                run.assert_not_called()
 
     def test_failed_in_place_update_leaves_receipt_pending_for_retry(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
@@ -225,21 +241,27 @@ class ReleaseTests(unittest.TestCase):
             build = root / "BUILD"
             build.mkdir()
             runtime = root / "deps/python"
-            for name in (*builder.ROOT_FILES, "tools/demo.py", "tools/private/model.json",
-                         "tools/local.patch.yaml", "utils/__init__.py", "launcher/window.ui", "deps/python/python",
+            tracked = ("tools/demo.py", "tools/private/model.json", "tools/private/launcher-config-private.yaml",
+                       "tools/private/tools/demo.py", "utils/__init__.py", "launcher/window.ui")
+            for name in (*builder.ROOT_FILES, *tracked, "tools/local.patch.yaml", "deps/python/python",
                          "deps/python/__pycache__/local.pyc", "deps/ocr-models/model.onnx", "deps/tools/helper"):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b"fixture")
-            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-            subprocess.run(["git", "add", "--", "tools/demo.py", "tools/private", "utils", "launcher"], cwd=root, check=True)
+            listing = b"\0".join(os.fsencode(name) for name in (*tracked, "tools/private", ""))
             (root / "tools/demo.py").write_bytes(b"working tree")
-            with patch.multiple(builder, ROOT=root, BUILD=build, RUNTIME=runtime):
+            with (patch.multiple(builder, ROOT=root, BUILD=build, RUNTIME=runtime),
+                  patch.object(builder.subprocess, "check_output", return_value=listing)):
                 base_files = list(builder.release_files(False))
+                self.assertFalse(any(path.is_relative_to(root / "tools/private") for path in base_files))
                 self.assertIn(runtime / "python", base_files)
                 self.assertNotIn(root / "deps/tools/helper", base_files)
                 self.assertNotIn(root / "deps/ocr-models/model.onnx", base_files)
                 archive = builder.write_archive(True)
+                self.assertTrue(archive.name.startswith("PyOmniToolbox-"))
+                for entry in ("pyomni", "pyomni-gui"):
+                    for extension in ("py", "bat", "ps1", "sh", "command"):
+                        self.assertIn(f"{entry}.{extension}", builder.ROOT_FILES)
                 if zipfile.is_zipfile(archive):
                     with zipfile.ZipFile(archive) as release:
                         names = release.namelist()
@@ -250,7 +272,7 @@ class ReleaseTests(unittest.TestCase):
                         script = release.extractfile("tools/demo.py")
                         assert script is not None
                         self.assertEqual(script.read(), b"working tree")
-                self.assertIn("tools/private/model.json", names)
+                self.assertFalse(any(Path(name).is_relative_to("tools/private") for name in names))
                 self.assertIn("launcher/window.ui", names)
                 self.assertIn("deps/ocr-models/model.onnx", names)
                 self.assertIn("deps/tools/helper", names)
@@ -261,6 +283,12 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaises(FileNotFoundError):
                     builder.write_archive(True)
                 self.assertEqual(archive.read_bytes(), original)
+
+    def test_archive_rejects_links_into_private_repository(self) -> None:
+        alias = ROOT / "tools/example.py"
+        with (patch.object(Path, "resolve", return_value=ROOT / "tools/private/example.py"),
+              self.assertRaisesRegex(ValueError, "private repository")):
+            builder._validate_archive_target(alias)
 
     @unittest.skipUnless(os.name == "nt", "Windows junctions")
     def test_archive_rejects_resource_junctions(self) -> None:

@@ -24,6 +24,7 @@ BUILD/
 
 /output/
 /output_*/
+/tools/private/
 
 /deps/
 /dist/
@@ -35,5 +36,7 @@ BUILD/
 *.patch.yaml
 *.patch.json
 
-./run-script
-./run-script.exe
+/pyomni
+/pyomni.exe
+/pyomni-gui
+/pyomni-gui.exe
