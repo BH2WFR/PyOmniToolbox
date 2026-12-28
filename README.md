@@ -4,6 +4,8 @@
 
 PyOmniToolbox is a collection of everyday tools for Windows, macOS and Linux. Use it to edit PDFs, organize files in batches, download videos and troubleshoot system problems. Browse tools by category in the graphical launcher or run them by name in a terminal.
 
+**PyOmniToolbox is licensed under version 3 of the [GNU Affero General Public License](./LICENSE) (AGPL-3.0-only).**
+
 **Highlights** (key features in bold, see the [full script list](#script-list))
 
 > - **Windows**
