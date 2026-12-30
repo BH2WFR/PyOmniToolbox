@@ -243,17 +243,92 @@ def _clean_shaded(crop: Image.Image, binary: Image.Image, target: regions._Box,
         return Image.fromarray(values).convert("1", dither=Image.Dither.NONE)
 
 
-def _reduce_bitonal(samples: NDArray[np.uint8], size: tuple[int, int], coverage: int) -> Image.Image:
-    """Reduce black/white samples by area and pack the result without dithering.
+# A five-tap filter reaches two rows. Three earlier groups of neighbours
+# can each propagate a decision by one more row.
+_EDGE_STRIP_PIXELS = 1_000_000
+_EDGE_HALO = 2 + 3
 
-    The source is a borrowed MuPDF buffer. Return an independent image before
-    the owning pixmap is released. A half-covered pixel counts as ink at 50%.
+
+def _preserve_strokes(pixels: NDArray[np.uint8], proposal: NDArray[np.uint8],
+                      positions: NDArray[np.int32], width: int) -> None:
+    """Accept only contour moves that preserve strokes and holes at every threshold.
+
+    Positions belong to a single non-touching group. Clip the eight neighbours
+    to the interval crossed by each move. The minimum round trip from low to
+    high and back has exactly two transitions at every intervening threshold.
+    Any extra variation indicates a possible split, join or closed gap.
     """
+    before, after = pixels[positions], proposal[positions]
+    low, high = np.minimum(before, after), np.maximum(before, after)
+    travel = np.zeros(positions.size, np.int16)
+    dark = np.zeros(positions.size, np.uint8)
+    light = np.zeros(positions.size, np.uint8)
+    previous = np.clip(pixels[positions - width - 1], low, high)
+    for offset in (-width, 1 - width, 1, width + 1, width, width - 1, -1, -width - 1):
+        current = np.clip(pixels[positions + offset], low, high)
+        travel += np.abs(current.astype(np.int16) - previous)
+        dark += current == low
+        light += current == high
+        previous = current
+    # Require two neighbours on each side to retain stroke tips and tiny dots.
+    safe = (dark >= 2) & (light >= 2) & (travel == 2 * (high.astype(np.int16) - low))
+    pixels[positions[safe]] = after[safe]
+
+
+def _smooth_bitonal_edges(white: NDArray[np.uint8], limit: int, row_offset: int,
+                          processing: _Processing) -> NDArray[np.uint8]:
+    """Smooth mixed pixels along clear edges before applying the ink threshold."""
+    # A strong horizontal difference indicates a vertical edge. Leave corners,
+    # diagonal strokes and solid pixels at their measured area coverage.
+    dx = cv2.convertScaleAbs(cv2.Sobel(white, cv2.CV_16S, 1, 0, ksize=1))
+    dy = cv2.convertScaleAbs(cv2.Sobel(white, cv2.CV_16S, 0, 1, ksize=1))
+    eligible = cv2.inRange(white, 1, 254)
+    cv2.bitwise_and(eligible, cv2.compare(cv2.max(dx, dy), processing.edge_contrast, cv2.CMP_GE), eligible)
+    cv2.bitwise_and(eligible, cv2.compare(cv2.absdiff(dx, dy), processing.edge_dominance, cv2.CMP_GE), eligible)
+    eligible[[0, -1], :] = 0
+    eligible[:, [0, -1]] = 0
+    if not cv2.countNonZero(eligible):
+        return np.asarray(cv2.compare(white, limit, cv2.CMP_GT), dtype=np.uint8)
+
+    along = cv2.GaussianBlur(white, (1, 5), processing.edge_sigma)
+    cv2.copyTo(cv2.GaussianBlur(white, (5, 1), processing.edge_sigma), cv2.compare(dx, dy, cv2.CMP_LT), along)
+    shift = processing.edge_shift
+    tone = cv2.max(cv2.min(along, cv2.add(white, shift)), cv2.subtract(white, shift))
+    cv2.bitwise_and(eligible, cv2.compare(white, tone, cv2.CMP_NE), eligible)
+    points = cv2.findNonZero(eligible)
+    if points is None:
+        return np.asarray(cv2.compare(white, limit, cv2.CMP_GT), dtype=np.uint8)
+
+    # Adjacent proposals must see earlier accepted edits. Anchor the four
+    # groups to the page grid so strip boundaries cannot affect the result.
+    x, y = np.asarray(points, dtype=np.int32).reshape(-1, 2).T
+    groups = 2 * (x & 1) + ((y + row_offset) & 1)
+    positions = y * white.shape[1] + x
+    pixels = white.flatten()
+    proposal = np.asarray(tone, dtype=np.uint8).reshape(-1)
+    for group in range(4):
+        _preserve_strokes(pixels, proposal, positions[groups == group], white.shape[1])
+    return np.asarray(cv2.compare(pixels.reshape(white.shape), limit, cv2.CMP_GT), dtype=np.uint8)
+
+
+def _reduce_bitonal(samples: NDArray[np.uint8], size: tuple[int, int],
+                    processing: _Processing = DEFAULT_PROCESSING) -> Image.Image:
+    """Reduce a borrowed MuPDF buffer to an independent 1-bit image."""
     if samples.shape == (size[1], size[0]):
         return Image.fromarray(samples > 127)
     white = cv2.resize(samples, size, interpolation=cv2.INTER_AREA)
-    limit = (255 * (100 - coverage) + 50) // 100
-    return Image.fromarray(white > limit)
+    limit = (255 * (100 - processing.ink_coverage) + 50) // 100
+    if not processing.smooth_edges or min(size) < 3:
+        return Image.fromarray(white > limit)
+
+    result = np.empty(white.shape, dtype=np.bool_)
+    rows = max(1, _EDGE_STRIP_PIXELS // size[0])
+    for top in range(0, size[1], rows):
+        bottom = min(top + rows, size[1])
+        start = max(0, top - _EDGE_HALO)
+        strip = _smooth_bitonal_edges(white[start:bottom + _EDGE_HALO], limit, start, processing)
+        result[top:bottom] = strip[top - start:bottom - start]
+    return Image.fromarray(result)
 
 
 def _background(binary: Image.Image, processing: _Processing,
@@ -267,6 +342,16 @@ def _background(binary: Image.Image, processing: _Processing,
     return base, candidate
 
 
+def _encode_scan(samples: NDArray[np.uint8], size: tuple[int, int], box: tuple[int, int, int, int] | None,
+                 dpi: int, threshold: int, processing: _Processing, *, optimize_crops: bool) -> regions._Page:
+    """Reduce, optionally trim and encode detached scan pixels in one worker."""
+    binary = _reduce_bitonal(samples, size, processing)
+    if box is not None:
+        with binary:
+            binary = binary.crop(box)
+    return _encode_page(binary, dpi, threshold, processing, optimize_crops=optimize_crops)
+
+
 def _encode_page(
     rendered: Image.Image, dpi: int, threshold: int, processing: _Processing = DEFAULT_PROCESSING,
     overrides: tuple[regions._Region, ...] | None = None, *, optimize_crops: bool = True,
@@ -278,7 +363,7 @@ def _encode_page(
     """
     settings = processing.regions
     with rendered, ExitStack() as images:
-        if processing.bitonal_only:
+        if processing.recompress:
             base, candidate = _background(rendered, processing, optimize_crops)
             return regions._Page(base, dpi, (), (), candidate=candidate)
         encode_binary = partial(encode_bitonal, codec=processing.binary_codec, flate_level=processing.flate_level)

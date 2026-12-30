@@ -16,6 +16,13 @@ default settings when copying `no-processing`. Editing a profile updates every
 page assigned to it. Deleting a profile requires choosing a replacement.
 Profiles and assignments last until the PDF is closed or replaced.
 
+Use **Mode** above the tabs to choose how the selected profile processes
+its pages. **Binarize** shows **Text**, **Special text**, **Images** and
+**Cleanup**. **Recompress** has its own tab. Switching back restores the
+mode-specific settings. Both modes share **Target DPI**, **Smart crop**
+and 1-bit compression settings within the profile. **Output** applies to
+the entire document, including jobs that use both modes.
+
 Opening a PDF, turning pages or changing a setting that affects pixels
 refreshes the preview. Lossless codec and Flate level changes apply to the
 next conversion without rerunning the current preview.
@@ -53,10 +60,10 @@ Copying and image export render the page on demand at 300 DPI within
 
 ## Conversion and saving
 
-Right-click **Save shown page with binarizer settings** for a single processed
+Right-click **Save shown page with current settings** for a single processed
 page. Destinations outside that page and the full outline require a whole PDF.
 
-**Binarize entire PDF** processes the original and stages a private working copy.
+**Process entire PDF** processes the original and stages a private working copy.
 The completion dialog compares the original and processed sizes, including the
 signed difference and percentage. A failed or stopped run keeps the last result.
 **Save PDF…** copies it without reprocessing. After settings change,
@@ -130,12 +137,18 @@ Existing 1-bit stencil masks retain their shape and inherited color.
 Changed pages and forms receive private resource dictionaries. Before processing,
 shared image/form resources on skipped pages are also copied. Read-only fonts and
 annotation appearances remain shared. Within a profile, matching uses of one
-source image share the encoded result. In one-bit recompression, the final
+source image share the encoded result. In recompression, the final
 pixel dimensions determine reuse. Two halves of a spread can have different
 page boxes or deskew angles and still use one scan. Ordinary binarization also
 accounts for fractional sampling, color resources and local region overrides.
-MuPDF stays on the main thread. A bounded worker queue owns independent Pillow
-images; cancellation closes all images and waits for encoders before cleanup.
+MuPDF stays on the PDF worker's main thread. It reads images, detaches the
+samples and applies completed image streams. The thread pool can work on
+different pages at once. Queued pages and images are limited by the worker
+count. An additional 256 MiB budget limits estimated queued input buffers,
+with room for a single oversized scan. Temporary filters, external encoders
+and the document itself use additional memory. Each page retains its own
+geometry and region placements. Pages are published in the requested order.
+Cancellation closes pending images and waits for running jobs before cleanup.
 
 The vector-color setting defaults to **off**. When on, solid strokes/fills become
 black unless their color is white; their geometry stays vector. Source colors
@@ -160,7 +173,7 @@ the page size. Keep the source if you may need the hidden margins later.
 Ordinary binarization trims the sampled image before processing text and
 illustrations, including protected color and grayscale regions. Check the
 preview because removing a margin can change automatic detection.
-**Recompress 1-bit only** trims only eligible black-and-white images.
+In **Recompress** mode, smart cropping applies only to eligible black-and-white images.
 On an unchanged grid, **Which is smallest** keeps the original stream if
 the trimmed encoding plus estimated form overhead would cost as much or more.
 
@@ -169,24 +182,59 @@ images with masks and complex clipping paths. Preview and single-page export
 check sharing in the entire source. Opposite pages of a spread keep the
 complete scan. This option cannot remove sensitive content reliably.
 
-## Recompressing an existing one-bit PDF
+## Recompressing a scanned PDF
 
-On the **Text** tab, enable **Recompress 1-bit only** for a previously
-binarized scan. Set **Target DPI** to 250 for small print or try 200
-for a smaller file. The target caps each image axis independently. A 500 DPI
-scan can be reduced to 250 DPI while a 144 DPI scan keeps its original pixels.
+Select **Recompress** above the tabs. By default it processes only
+opaque 1-bit DeviceGray images with standard or inverted black and white
+values. Set **Target DPI** to 250 for small print or try 200 for a smaller
+file. The limit applies to each axis separately. A 500 DPI scan can shrink
+to 250 DPI while a 144 DPI scan keeps its original pixels. Recompression
+leaves OCR text, masks and vectors in place. It bypasses ordinary binarization
+and region settings.
 
-This mode processes opaque one-bit DeviceGray images with standard or inverted
-black and white values. It leaves color covers, grayscale crops, indexed
-artwork, masks and vector paint in place. It ignores text enhancements, region
-overrides and detection settings. Switching back restores the profile's
-ordinary binarization settings.
+Enable **Downsample non-1-bit images** to reduce grayscale and color images
+without turning them into black and white. **Other image DPI** follows
+**Target DPI** at its lowest setting. Enter a separate limit, for example
+180 for illustrations alongside 250 DPI text. The tool preserves component
+depth, color spaces and the source encoding. It uses Lanczos resampling for
+continuous values and nearest-neighbor sampling for palette indices.
 
-**Ink coverage** sets the minimum fraction of black area in a reduced pixel.
-At 50%, a half-black pixel becomes black. Lower the value to strengthen thin
-strokes or raise it to separate touching strokes. Check diagrams, punctuation
-and reversed headings. Reducing the resolution discards detail. If the old
-conversion already damaged lettering, use the original scan when available.
+**JPEG quality** applies only when reducing existing JPEG images. Start at
+80 or try 60 to save more space. Check small labels in the preview. JPEG
+re-encoding can lose detail. Masked images, unsupported layouts and images
+whose new streams would not save space keep their original resolution.
+
+**Ink coverage** sets the final black area threshold. Start at
+50%. Lower it to strengthen thin strokes or raise it to separate touching
+strokes.
+
+**Smooth text edges** is on by default. It reduces small bumps along clear
+horizontal and vertical edges before applying the ink threshold. Each edit
+must preserve connected strokes and gaps in the downsampled image. The
+filter leaves isolated dots and solid pixels alone. The output stays one bit
+per pixel. Images at or below the target keep their pixels. Turn it off for
+strict area sampling, where a half-black pixel counts as ink at 50%. Compare
+punctuation, small print and detailed line art in the preview. Lowering DPI
+can lose detail. Use the original scan if an earlier conversion damaged text.
+
+Adjust the four controls under **Smooth text edges** for the selected profile.
+If letters change shape too much, try a width of 0.75 px and a maximum
+adjustment of 20. Compare the same strokes with smoothing off.
+
+| Control | Default | Effect |
+| --- | --- | --- |
+| Smoothing width | 1.15 px | Sets the Gaussian width along the edge in output pixels. Reduce it to keep more detail. |
+| Max. adjustment | 45 | Limits the change in a pixel's ink coverage to 45/255 (about 18%) by default. |
+| Min. edge contrast | 150 | Raise the cutoff to smooth only stronger edges. |
+| Axis preference | 100 | Raise the required difference between horizontal and vertical contrast to leave more slanted edges alone. |
+
+The last three controls use a 1–255 scale. **Reset smoothing** restores only
+these four values. Ink coverage and resolution stay unchanged.
+
+**Save PDF** suggests `_recompressed.pdf` when all processed pages use this
+mode. Skipped pages and unused profiles do not affect the name. Mixed jobs
+use `_binarized.pdf`. A processed single-page preview includes the page
+number, for example `_preview_p126_recompressed.pdf`.
 
 **Which is smallest** compares lossless encodings of the resulting pixels.
 On an unchanged grid, it can retain an already compressed source stream
@@ -303,9 +351,23 @@ uses fast Flate. Single-page and whole-document saves also compare PNG filters
 to minimize size without changing any pixels. Dithering and general crop
 contrast default off.
 
+## Parallel processing
+
+**Output → Images processed at once** limits how many images the tool can
+process in parallel during whole-document exports. The default is the logical CPU count
+capped at 8. Set 1 to process images one at a time. Try 4 or 8 for a
+multi-page scan and reduce the count if memory use is high.
+
+Image analysis, binarization, 1-bit reduction, edge smoothing, ordinary
+grayscale and color resampling, and encoding can overlap across pages.
+Single-page previews use one worker. PDF parsing, rendering, object updates,
+JBIG2 verification and the final save stay on one thread. Inline images and
+some special encodings can also require synchronous processing. The worker
+count does not change the output DPI or image quality.
+
 ## Optional review files
 
-The GUI Output tab controls workers, automatic preview opening and optional review
+The GUI Output tab controls automatic preview opening and optional review
 files. Region JSON is bound to the source SHA-256 and page count. Rectangles use
 normalized displayed-page coordinates, origin top-left, x right/y down. A listed
 page overrides detection, `[]` means no boxes, and missing pages use automatic

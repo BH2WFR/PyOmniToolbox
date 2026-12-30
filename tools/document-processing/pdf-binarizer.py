@@ -11,9 +11,9 @@ from _pdf_tools import load_pdf_module, run_preview_editor  # noqa: E402
 
 HELP = f"""{FLYellow}PDF BINARIZER{CRst}
 
-Binarize scans with optional supersampling or reduce and recompress existing
-one-bit images while keeping color and grayscale layers. Reuse shared scans
-and optionally trim off-page pixels. Deskew corrections, searchable text,
+Binarize scans with optional supersampling or recompress existing 1-bit
+images with stroke smoothing. Optionally downsample color and grayscale
+images separately or trim off-page pixels. Deskew corrections, searchable text,
 links and bookmarks are preserved. Output removes encryption and PDF/A
 identification.
 

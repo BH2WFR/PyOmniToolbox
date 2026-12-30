@@ -72,6 +72,7 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         self._workspace: TemporaryDirectory[str] | None = None
         self._pending_workspace: TemporaryDirectory[str] | None = None
         self._draft_stamp = ""
+        self._draft_suffix = ""
         self._settings_changed_since_run = False
         self.password = ""
         self.labels: list[str] = []
@@ -137,7 +138,7 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         self.settings.validityChanged.connect(self._validity_changed)
         self.settings.interactionFinished.connect(self._resume_preview)
         self.output_tab = self._build_output()
-        self.settings.addTab(self.output_tab, "Output")
+        self.settings.tabs.addTab(self.output_tab, "Output")
         self.toolbar.bind_viewer(self.viewer)
         self.toolbar.zoom.setToolTip("100% matches the largest displayed image to physical screen pixels. "
                                      "Pages without images use the export raster as their reference.")
@@ -165,7 +166,7 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         if self._elevated:
             self.status.setText("Administrator: Explorer drops blocked. Use Open PDF.")
         self.task_buttons.bind_runner(self.runner, with_progress=True)
-        self.save_shown_page = self.viewer.addAction("Save shown page with binarizer settings",
+        self.save_shown_page = self.viewer.addAction("Save shown page with current settings",
                                                     lambda: self._invoke(lambda: self._export(one_page=True)))
         self.binarize_button.clicked.connect(self._binarize)
         self.export_button.clicked.connect(lambda: self._invoke(self._export))
@@ -192,6 +193,14 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         ButtonIcon.CLEAR.apply_to(ui.clear_regions)
         self.workers = ui.workers
         self.workers.setRange(1, MAX_WORKERS)
+        worker_tip = (
+            f"Choose how many images to process at once during a full PDF export (1–{MAX_WORKERS}). "
+            "For example, 8 lets up to 8 images from different pages run in parallel. "
+            "More threads can speed up export but use more memory. "
+            "This setting leaves DPI, image quality and single-page previews unchanged."
+        )
+        for control in (ui.workers_label, self.workers, self.workers.lineEdit()):
+            control.setToolTip(worker_tip)
         self.workers.setKeyboardTracking(False)
         self.workers.editingFinished.connect(self._output_changed)
         self.save_regions = ui.save_regions
@@ -226,10 +235,7 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         count = self.project.page_count if self.project else 0
         self.toolbar.set_navigation_enabled(editable, index + 1, count)
         identity = self.project.assignments[index] if self.project else SKIP_ID
-        for tab in range(self.settings.count() - 1):
-            page = self.settings.widget(tab)
-            if page is not None:
-                page.setEnabled(editable and identity != SKIP_ID)
+        self.settings.set_profile_enabled(editable and identity != SKIP_ID)
 
     def _validity_changed(self, valid: bool) -> None:
         if not hasattr(self, "export_button"):
@@ -244,13 +250,14 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         if self.draft is not None and not self._settings_changed_since_run:
             self._settings_changed_since_run = True
             self.export_button.setText("Save previous PDF…")
-            self.export_button.setToolTip("Run Binarize entire PDF again to include the new settings.")
+            self.export_button.setToolTip("Run Process entire PDF again to include the new settings.")
 
     def _clear_draft(self) -> None:
         if self._workspace is not None:
             self._workspace.cleanup()
             self._workspace = None
         self.draft = None
+        self._draft_stamp = self._draft_suffix = ""
         self._settings_changed_since_run = False
         self.export_button.setText("Save PDF…")
         self.export_button.setToolTip("Save the last completed whole-document conversion.")
@@ -263,7 +270,7 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
             self.setWindowTitle(f"{prefix}PDF Binarizer - {self.project.source.name}")
 
     def _confirm_discard(self) -> bool:
-        return not self.dirty or confirm_discard(self, "the unsaved binarized PDF")
+        return not self.dirty or confirm_discard(self, "the unsaved processed PDF")
 
     def _choose_pdf(self) -> None:
         if self.runner.busy:
@@ -710,7 +717,7 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         self.preview_timer.stop()
         self._pending_workspace = workspace
         self._operation = Operation.BINARIZE
-        self.status.setText("Binarizing PDF...")
+        self.status.setText("Processing PDF...")
         self.runner.start({"operation": self._operation.value, "path": str(self.project.source),
                            "project": self.project.to_data(), "password": self.password,
                            "output": str(Path(workspace.name) / "result.pdf")})
@@ -731,7 +738,7 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
                     buttons.Save | buttons.Cancel, buttons.Cancel) != buttons.Save:
                 return
         self.preview_timer.stop()
-        suffix = f"preview_p{self.project.current_page + 1}" if one_page else "binarized"
+        suffix = self.project.output_suffix(one_page=True) if one_page else self._draft_suffix
         try:
             choice = choose_pdf_output(self, self.project.source, suffix, single_page=one_page,
                                        can_replace_source=lambda: not (one_page and self.dirty))
@@ -808,13 +815,15 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
             self._workspace, self._pending_workspace = self._pending_workspace, None
             self.draft = Path(str(message["path"]))
             self._draft_stamp = str(message["source_stamp"])
+            self._draft_suffix = str(message["suffix"])
             self._set_dirty(True)
             before = int(cast(int, message["before_bytes"]))
             after = int(cast(int, message["after_bytes"]))
-            self.status.setText(f"Binarization complete. Ready to save ({Console.format_size(after)}).")
+            title = "Recompression complete" if self._draft_suffix == "recompressed" else "Binarization complete"
+            self.status.setText(f"{title}. Ready to save ({Console.format_size(after)}).")
             self._refresh_enabled()
             show_pdf_completion(
-                self, "Binarization complete",
+                self, title,
                 f"{_size_summary(before, after)}\n\nSelect Save PDF… to choose a destination.")
         elif kind == "exported":
             if operation == Operation.SAVE:

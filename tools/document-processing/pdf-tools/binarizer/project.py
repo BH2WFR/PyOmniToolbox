@@ -167,7 +167,7 @@ class Project:
         """Only request overlays when this page can actually have regions."""
         identity = self.assignments[self.current_page]
         return (self.show_regions and identity != SKIP_ID
-                and not self.profiles[identity].config.processing.bitonal_only
+                and not self.profiles[identity].config.processing.recompress
                 and (self.output.region_input is not None or self.profiles[identity].config.processing.regions.active))
 
     @classmethod
@@ -216,6 +216,21 @@ class Project:
         for index in pages:
             self.assignments[index] = identity
         return pages
+
+    def output_suffix(self, *, one_page: bool = False) -> str:
+        """Name the processed pages, ignoring skipped pages and unused profiles."""
+        if one_page:
+            suffix = f"preview_p{self.current_page + 1}"
+            identity = self.assignments[self.current_page]
+            if (not self.show_original and identity != SKIP_ID
+                    and self.profiles[identity].config.processing.recompress):
+                return f"{suffix}_recompressed"
+            return suffix
+
+        active = set(self.assignments) - {SKIP_ID}
+        if active and all(self.profiles[key].config.processing.recompress for key in active):
+            return "recompressed"
+        return "binarized"
 
     def pages_by_profile(self, *, one_based: bool = False) -> dict[str, list[int]]:
         """Group pages in document order, using one-based numbers for display."""

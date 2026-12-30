@@ -178,20 +178,10 @@ def _binarize_pdf(
                 total=page_count, desc="Processing pages", unit="page",
                 file=sys.stdout, dynamic_ncols=True, disable=None, postfix={"skipped": len(skipped)},
             ) as progress:
-                for index in range(page_count):
-                    if index not in skipped:
-                        original: Image.Image | None = None
-                        if processing.regions.preview_dir:
-                            page = reader[index]
-                            pix = page.get_pixmap(dpi=min(dpi, 120), alpha=False)
-                            original = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-                        try:
-                            records[index] = engine.page(index, overrides.get(index))
-                            if original is not None:
-                                annotations[index] = regions._annotation(original, records[index])
-                        finally:
-                            if original is not None:
-                                original.close()
+                progress.update(len(skipped))
+                for index, boxes in engine.pages(render_pages, overrides, annotation_dpi=min(dpi, 120),
+                                                 annotations=annotations if processing.regions.preview_dir else None):
+                    records[index] = boxes
                     progress.update(1)
                 tqdm.write(f"{FLCyan}Processed {engine.images} image invocation(s); native text and page features retained.{CRst}")
                 for notice in sorted(engine.notices):

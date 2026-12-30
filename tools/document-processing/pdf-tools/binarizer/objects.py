@@ -6,7 +6,8 @@ Each changed page/form receives private resources; skipped pages keep originals.
 """
 
 from collections import Counter, deque
-from concurrent.futures import Future, ThreadPoolExecutor
+from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
 import math
@@ -14,6 +15,7 @@ from typing import cast
 
 from PIL import Image
 import numpy as np
+from numpy.typing import NDArray
 import pymupdf
 from pymupdf import mupdf
 from pypdf.generic import ArrayObject, FloatObject, IndirectObject, NameObject, NumberObject, PdfObject
@@ -23,10 +25,14 @@ from ..common.annotations import array_value, numbers
 from ..common.content_stream import inline_object, parse_content, parse_operand, resource_entries, serialize
 from ..common.image_stream import BitonalCodec, ImageStream
 from ..common.pdf_images import pdf_to_display
+from ..compressor.engine import install_image_copy, prepare_image_copy
 from . import jbig2, raster, regions, smart_crop
 from .settings import _Processing
 
 _MAX_DEPTH = 32
+# Estimate queued input buffers, separate from temporary filter/encoder storage.
+# One oversize scan can still run alone.
+_MAX_QUEUED_BYTES = 256 * 1024 * 1024
 _POINTS_PER_INCH = 72
 _PAINT = {b"S", b"s", b"f", b"F", b"f*", b"B", b"B*", b"b", b"b*"}
 _STROKE = {b"S", b"s", b"B", b"B*", b"b", b"b*"}
@@ -198,14 +204,15 @@ def _native_size(document: pymupdf.Document, xref: int) -> tuple[int, int]:
     return native_width, native_height
 
 
-def _reduced_scan(document: pymupdf.Document, xref: int, size: tuple[int, int],
-                  settings: _Processing) -> tuple[Image.Image, int | None]:
+def _read_scan(document: pymupdf.Document, xref: int, size: tuple[int, int],
+               settings: _Processing) -> tuple[NDArray[np.uint8], int | None]:
     """Decode once at native size. Compare the original stream on an unchanged grid."""
     pix = pymupdf.Pixmap(document, xref)
     if pix.n != 1 or pix.alpha:
         raise ValueError(f"Expected one grayscale channel for PDF image {xref}.")
-    samples = np.frombuffer(pix.samples_mv, np.uint8).reshape(pix.height, pix.stride)[:, :pix.width]
-    binary = raster._reduce_bitonal(samples, size, settings.ink_coverage)
+    # pix.samples is an owned byte string. A view of the pixmap would expire
+    # before the worker finishes and would cross the MuPDF thread boundary.
+    samples = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.stride)[:, :pix.width]
     original = None
     if size == (pix.width, pix.height) and settings.binary_codec is BitonalCodec.SMALLEST:
         filters = document.xref_get_key(xref, "Filter")[1]
@@ -215,7 +222,7 @@ def _reduced_scan(document: pymupdf.Document, xref: int, size: tuple[int, int],
             kind, length = document.xref_get_key(xref, "Length")
             payload = int(length) if kind == "int" else len(document.xref_stream_raw(xref) or b"")
             original = payload + ImageStream.filter_size(filters, document.xref_get_key(xref, "DecodeParms")[1])
-    return binary, original
+    return samples, original
 
 
 def _render_image(document: pymupdf.Document, xref: int, width: float, height: float,
@@ -326,17 +333,37 @@ class _State:
 
 
 @dataclass
+class _PagePlan:
+    """Detached resource changes and image placements in PDF drawing order."""
+
+    index: int
+    placements: list[tuple[_ImageKey, pymupdf.Matrix]]
+    resource: int | None
+    contents: bytes | None
+    bindings: list[tuple[int, dict[NameObject, str]]]
+
+
+@dataclass
 class _Job:
     """One main-thread rendering and worker encoding, followed by main-thread graft."""
 
     target: int
-    matrix: pymupdf.Matrix
     future: Future[regions._Page]
-    image: Image.Image
+    image: Image.Image | None
     mask: Image.Image | None
-    key: _ImageKey
+    input_bytes: int
     original_size: int | None = None
     crop: smart_crop.Crop | None = None
+
+
+@dataclass
+class _ResizeJob:
+    """A multilevel image that keeps its native depth and color space."""
+
+    target: int
+    future: Future[ImageStream | None]
+    input_bytes: int
+    grid: tuple[int, int]
 
 
 class _Engine:
@@ -347,7 +374,7 @@ class _Engine:
         dpi: Base sampling resolution for each image's on-page dimensions.
         threshold: Fixed cutoff; unused in Sauvola mode.
         processing: Immutable image settings and the vector-color toggle.
-        workers: Maximum simultaneous Pillow encoders. MuPDF stays on this thread.
+        workers: Maximum concurrent image jobs. MuPDF stays on this thread.
         optimize_crops: Compare lossless predictors for palette and packed gray crops.
         crop_candidates: Single-use image references from the original document.
 
@@ -358,7 +385,7 @@ class _Engine:
                  processing: _Processing, workers: int, *, optimize_crops: bool = True,
                  crop_candidates: frozenset[int] | None = None) -> None:
         self.document, self.dpi, self.threshold, self.processing = document, dpi, threshold, processing
-        if processing.bitonal_only:
+        if processing.recompress:
             self.processing = replace(processing, vectors=False)
         self.workers = workers
         self.optimize_crops = optimize_crops
@@ -367,11 +394,14 @@ class _Engine:
             self.crop_candidates = smart_crop.single_use(document) if crop_candidates is None else crop_candidates
         self.cropped = 0
         self.executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="pdf-encode")
-        self.pending: deque[_Job] = deque()
+        self.pending: dict[_ImageKey, _Job | _ResizeJob] = {}
+        self.queued_bytes = 0
         self.cache: dict[_ImageKey, tuple[int, tuple[regions._Region, ...] | None]] = {}
         self.colors: dict[_Color, bool] = {}
         self.notices: set[str] = set()
-        self.boxes: list[regions._Region] = []
+        self.placements: list[tuple[_ImageKey, pymupdf.Matrix]] = []
+        self.bindings: list[tuple[int, dict[NameObject, str]]] = []
+        self.retained: dict[str, str] = {}
         self.page_rect = pymupdf.Rect()
         self.overrides: tuple[regions._Region, ...] | None = None
         self.images = 0
@@ -380,8 +410,11 @@ class _Engine:
         """Wait for encoders and close even cancelled or failed jobs' images."""
         self.executor.shutdown(wait=True, cancel_futures=True)
         while self.pending:
-            job = self.pending.popleft()
-            job.image.close()
+            _, job = self.pending.popitem()
+            if isinstance(job, _ResizeJob):
+                continue
+            if job.image is not None:
+                job.image.close()
             if job.mask is not None:
                 job.mask.close()
 
@@ -399,9 +432,22 @@ class _Engine:
                 mapped.append(replace(box, rect=(rect.x0, rect.y0, rect.x1, rect.y1)))
         return tuple(mapped)
 
-    def _finish(self) -> None:
-        """Publish one completed worker in submission order, keeping memory bounded."""
-        job = self.pending.popleft()
+    def _finish(self, key: _ImageKey | None = None) -> None:
+        """Free an available slot or finish a specific image required by a page."""
+        if key is None:
+            # A small diagram can finish before a full-page scan. Refill that
+            # worker immediately instead of blocking behind the oldest image.
+            if not any(item.future.done() for item in self.pending.values()):
+                wait([item.future for item in self.pending.values()], return_when=FIRST_COMPLETED)
+            key = next(k for k, item in self.pending.items() if item.future.done())
+        job = self.pending.pop(key)
+        self.queued_bytes -= job.input_bytes
+        if isinstance(job, _ResizeJob):
+            target = install_image_copy(self.document, key[0], job.grid, job.future.result(), job.target)
+            if target != job.target:
+                self.retained[f"{job.target} 0 R"] = f"{target} 0 R"
+            self.cache[key] = target, ()
+            return
         try:
             encoded = job.future.result()
             candidate = encoded.candidate
@@ -419,7 +465,7 @@ class _Engine:
             # The target is a freshly allocated placeholder, never a source xref.
             oc = self.document.xref_get_key(job.target, "OC")[1]
             if keep_source:
-                self.document.xref_copy(job.key[0], job.target)
+                self.document.xref_copy(key[0], job.target)
             elif job.crop is not None:
                 image = Pdf.new_object(self.document)
                 _install_image(self.document, image, encoded)
@@ -434,20 +480,21 @@ class _Engine:
             if oc != "null":
                 self.document.xref_set_key(job.target, "OC", oc)
             boxes = encoded.regions
-            self.cache[job.key] = job.target, boxes
-            self.boxes.extend(self._mapped(boxes, job.matrix))
+            self.cache[key] = job.target, boxes
         finally:
-            job.image.close()
+            if job.image is not None:
+                job.image.close()
             if job.mask is not None:
                 job.mask.close()
 
     def _image(self, xref: int, matrix: pymupdf.Matrix, resources: int = 0, colors: str = "<<>>",
-               clip: pymupdf.Rect | None = None) -> int:
+               clip: pymupdf.Rect | None = None, *, inline: bool = False) -> int:
         """Render/queue an ordinary image; leave already binary stencil masks alone."""
         document = self.document
         if document.xref_get_key(xref, "ImageMask")[1] == "true":
             return xref
-        if self.processing.bitonal_only and not _plain_bitonal(document, xref, colors):
+        other = self.processing.recompress and not _plain_bitonal(document, xref, colors)
+        if other and not self.processing.downsample_other:
             return xref
         width, height = math.hypot(matrix.a, matrix.b), math.hypot(matrix.c, matrix.d)
         if min(width, height) < .001 or not math.isfinite(width + height):
@@ -459,22 +506,24 @@ class _Engine:
             resources, colors = 0, ""
         # A split spread can have different crop boxes and deskew matrices on
         # each page. Only the final pixel dimensions affect a bitonal resample.
-        if xref not in self.crop_candidates:
+        if other or xref not in self.crop_candidates:
             clip = None
         placement = (*matrix, *clip) if clip is not None else ()
-        dpi = self.dpi
+        dpi = (self.processing.other_dpi or self.dpi) if other else self.dpi
         sampling: int | tuple[float, float] = dpi
         grid = None
+        native_pixels = 0
         samples_x = width * dpi / _POINTS_PER_INCH
         samples_y = height * dpi / _POINTS_PER_INCH
-        if self.processing.bitonal_only or self.processing.dpi_policy.value == "cap":
+        if self.processing.recompress or self.processing.dpi_policy.value == "cap":
             native_x, native_y = _native_size(document, xref)
+            native_pixels = native_x * native_y
             samples_x, samples_y = min(samples_x, native_x), min(samples_y, native_y)
-            if not self.processing.bitonal_only:
+            if not self.processing.recompress:
                 sampling = (min(dpi, native_x * _POINTS_PER_INCH / width),
                             min(dpi, native_y * _POINTS_PER_INCH / height))
                 dpi = max(1, math.floor(min(sampling) + 1e-6))
-        if self.processing.bitonal_only:
+        if self.processing.recompress:
             grid = max(1, round(samples_x)), max(1, round(samples_y))
             key: _ImageKey = (xref, *grid, "", None, 0, placement)
         else:
@@ -484,45 +533,71 @@ class _Engine:
                    dpi if self.processing.regions.denoise else 0, placement)
         self.images += 1
         if key in self.cache:
-            target, boxes = self.cache[key]
-            while boxes is None:
-                self._finish()
-                target, boxes = self.cache[key]
-            self.boxes.extend(self._mapped(boxes, matrix))
-            return target
-        if len(self.pending) >= self.workers:
+            self.placements.append((key, matrix))
+            return self.cache[key][0]
+        if grid is not None:
+            if other and grid[0] * grid[1] == native_pixels:
+                return xref
+            input_bytes = native_pixels * (4 if other else 1)
+        else:
+            input_bytes = math.ceil(samples_x) * math.ceil(samples_y) * (4 if self.processing.regions.active else 1)
+        while self.pending and (len(self.pending) >= self.workers
+                                or self.queued_bytes + input_bytes > _MAX_QUEUED_BYTES):
             self._finish()
+        if other:
+            assert grid is not None
+            resize = prepare_image_copy(document, xref, grid, quality=self.processing.other_jpeg_quality)
+            if resize is None:
+                self.cache[key] = xref, ()
+                return xref
+            # An inline invocation must know immediately whether to retain its
+            # original bytes. Ordinary XObjects can reserve a reference first.
+            if inline or self.workers == 1:
+                target = install_image_copy(document, xref, grid, resize())
+                self.cache[key] = target, ()
+                return target
+            target = Pdf.new_object(document)
+            self.cache[key] = target, None
+            self.placements.append((key, matrix))
+            self.pending[key] = _ResizeJob(target, self.executor.submit(resize), input_bytes, grid)
+            self.queued_bytes += input_bytes
+            return target
         target = Pdf.new_object(document)
         oc = document.xref_get_key(xref, "OC")[1]
         if oc != "null":
             document.xref_set_key(target, "OC", oc)
-        original_size = None
+        original_size = crop = None
         if grid is not None:
-            image, original_size = _reduced_scan(document, xref, grid, self.processing)
-            mask = None
+            samples, original_size = _read_scan(document, xref, grid, self.processing)
+            image = mask = None
+            if clip is not None:
+                crop = smart_crop.visible_crop(grid, matrix, clip)
+            future = self.executor.submit(raster._encode_scan, samples, grid, crop.box if crop else None,
+                                          dpi, self.threshold, self.processing, optimize_crops=self.optimize_crops)
         else:
             image, mask = _render_image(document, xref, width, height, sampling,
                                         self.processing.regions.active, resources)
-        crop = None
-        try:
-            if clip is not None and mask is None:
-                crop = smart_crop.visible_crop(image.size, matrix, clip)
-                if crop is not None:
-                    trimmed = image.crop(crop.box)
-                    image.close()
-                    image = trimmed
-                    matrix = crop.placement * matrix
-                    if self.overrides is not None:
-                        overrides = self._mapped(self.overrides, matrix, inverse=True)
-            future = self.executor.submit(raster._encode_page, image, dpi, self.threshold,
-                                          self.processing, overrides, optimize_crops=self.optimize_crops)
-        except BaseException:
-            image.close()
-            if mask is not None:
-                mask.close()
-            raise
+            try:
+                if clip is not None and mask is None:
+                    crop = smart_crop.visible_crop(image.size, matrix, clip)
+                    if crop is not None:
+                        trimmed = image.crop(crop.box)
+                        image.close()
+                        image = trimmed
+                        matrix = crop.placement * matrix
+                        if self.overrides is not None:
+                            overrides = self._mapped(self.overrides, matrix, inverse=True)
+                future = self.executor.submit(raster._encode_page, image, dpi, self.threshold,
+                                              self.processing, overrides, optimize_crops=self.optimize_crops)
+            except BaseException:
+                image.close()
+                if mask is not None:
+                    mask.close()
+                raise
         self.cache[key] = target, None
-        self.pending.append(_Job(target, matrix, future, image, mask, key, original_size, crop))
+        self.placements.append((key, matrix))
+        self.pending[key] = _Job(target, future, image, mask, input_bytes, original_size, crop)
+        self.queued_bytes += input_bytes
         return target
 
     def _inline(self, inline: dict[str, object]) -> int:
@@ -739,7 +814,7 @@ class _Engine:
                 subtype = document.xref_get_key(target, "Subtype")[1]
                 clip = state.clip if references is not None and name is not None and references[name] == 1 else None
                 if subtype == "/Image":
-                    replacement = self._image(target, state.ctm, resource, colors, clip)
+                    replacement = self._image(target, state.ctm, resource, colors, clip, inline=name is None)
                 elif subtype == "/Form":
                     if target in ancestors:
                         raise ValueError("Cyclic PDF form reference.")
@@ -766,7 +841,7 @@ class _Engine:
                 # byte-for-byte intact. A second sampling size needs its own name.
                 if replacement != target:
                     changed = True
-                elif name is None and self.processing.bitonal_only:
+                elif name is None and self.processing.recompress:
                     output.append((operands, op))
                     continue
                 generation = reference.generation if reference is not None and replacement == target else 0
@@ -810,26 +885,83 @@ class _Engine:
             output.append((operands, op))
         if not changed:
             return data, resource, False
-        # Discard unused original image/form references so compression can collect them.
-        xobjects = " ".join(f"{serialize(name)} {value}" for name, value in used.items())
-        document.xref_set_key(resource, "XObject", f"<< {xobjects} >>")
+        # Defer the table until native encoders have compared stream sizes.
+        # A rejected resize must reuse the original even across shared forms.
+        self.bindings.append((resource, used))
         if rewrite_content:
             stream.operations = output
             data = stream.get_data()
         return data, resource, True
 
-    def page(self, index: int, overrides: tuple[regions._Region, ...] | None = None) -> tuple[regions._Region, ...]:
-        """Process one page in place, retaining its dictionary, geometry and features."""
+    def _queue_page(self, index: int, overrides: tuple[regions._Region, ...] | None) -> _PagePlan:
+        """Prepare private resources while earlier images are still being encoded."""
         page = self.document[index]
-        self.page_rect, self.boxes = page.rect, []
-        self.overrides = None if self.processing.bitonal_only else overrides
+        self.page_rect, self.placements, self.bindings = page.rect, [], []
+        self.overrides = None if self.processing.recompress else overrides
         initial = _State(ctm=pdf_to_display(page), clip=page.rect if self.crop_candidates else None)
         original = page.read_contents()
         data, resource, changed = self.rewrite(original, Pdf.page_resources(page), initial)
-        while self.pending:
-            self._finish()
-        if changed:
-            self.document.xref_set_key(page.xref, "Resources", f"{resource} 0 R")
-            if data != original:
-                page.set_contents(Pdf.new_object(self.document, data=data))
-        return tuple(self.boxes)
+        return _PagePlan(index, self.placements, resource if changed else None,
+                         data if data != original else None, self.bindings)
+
+    def _publish_page(self, plan: _PagePlan, annotations: dict[int, bytes] | None = None,
+                      annotation_dpi: int = 100) -> tuple[regions._Region, ...]:
+        """Wait only for this page and bind its final resources on the PDF thread."""
+        page = self.document[plan.index]
+        self.page_rect = page.rect
+        boxes: list[regions._Region] = []
+        all_retained = bool(plan.placements)
+        for key, matrix in plan.placements:
+            target, regions_here = self.cache[key]
+            if regions_here is None:
+                self._finish(key)
+                target, regions_here = self.cache[key]
+            if target != key[0]:
+                all_retained = False
+            if regions_here:
+                boxes.extend(self._mapped(regions_here, matrix))
+        result = tuple(boxes)
+        if annotations is not None:
+            # The page still references the source. Render just one original
+            # at a time, even when many pages are in flight.
+            pix = page.get_pixmap(dpi=annotation_dpi, alpha=False)
+            with Image.frombytes("RGB", (pix.width, pix.height), pix.samples) as original:
+                annotations[plan.index] = regions._annotation(original, result)
+        # If every proposed replacement was rejected, leave the original
+        # page resource dictionary untouched, as in single-worker mode.
+        if all_retained and plan.contents is None and len(plan.bindings) == 1:
+            return result
+        for resource, used in plan.bindings:
+            xobjects = " ".join(f"{serialize(name)} {self.retained.get(value, value)}" for name, value in used.items())
+            self.document.xref_set_key(resource, "XObject", f"<< {xobjects} >>")
+        if plan.resource is not None:
+            self.document.xref_set_key(page.xref, "Resources", f"{plan.resource} 0 R")
+            if plan.contents is not None:
+                page.set_contents(Pdf.new_object(self.document, data=plan.contents))
+        return result
+
+    def page(self, index: int, overrides: tuple[regions._Region, ...] | None = None) -> tuple[regions._Region, ...]:
+        """Process one page synchronously for preview or single-page export."""
+        return self._publish_page(self._queue_page(index, overrides))
+
+    def pages(self, indices: Iterable[int], overrides: dict[int, tuple[regions._Region, ...]], *,
+              checkpoint: Callable[[], None] | None = None, annotations: dict[int, bytes] | None = None,
+              annotation_dpi: int = 100) -> Iterator[tuple[int, tuple[regions._Region, ...]]]:
+        """Overlap image work across pages and yield completed pages in input order.
+
+        Both queued pages and outstanding images are bounded by the worker
+        count. The caller owns the engine until the iterator has finished.
+        """
+        waiting: deque[_PagePlan] = deque()
+        for index in indices:
+            if checkpoint:
+                checkpoint()
+            waiting.append(self._queue_page(index, overrides.get(index)))
+            if len(waiting) >= self.workers:
+                plan = waiting.popleft()
+                yield plan.index, self._publish_page(plan, annotations, annotation_dpi)
+        while waiting:
+            if checkpoint:
+                checkpoint()
+            plan = waiting.popleft()
+            yield plan.index, self._publish_page(plan, annotations, annotation_dpi)

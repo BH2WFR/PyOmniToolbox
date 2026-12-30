@@ -3,12 +3,14 @@
 from typing import cast
 from PIL import features
 from PySide6 import QtCore, QtGui, QtWidgets
+from utils.qt_button_icons import ButtonIcon
 from utils.qt_styles import set_text_style
 
 from ..common.image_stream import BitonalCodec, MIN_FLATE_LEVEL, MAX_FLATE_LEVEL
 from ..common.protocol import Json
 from . import jbig2, regions
 from .project import Config
+from .settings import DEFAULT_PROCESSING, GRAY_LEVELS, MAX_DPI, MAX_EDGE_SIGMA, MIN_DPI, MIN_EDGE_SIGMA
 from .ui_settings import Ui_SettingsPanel
 
 
@@ -36,9 +38,15 @@ NUMBER_RANGES = {
     "regions.shaded_contrast": (1, 4, 0.1),
     "regions.shaded_stroke": (-2, 2, 1),
     "regions.color_text_threshold": (0.1, 2, 0.05),
-    "dpi": (36, 1200, 1),
+    "dpi": (MIN_DPI, MAX_DPI, 1),
+    "other_dpi": (MIN_DPI - 1, MAX_DPI, 1),  # Reserve the first step for "Use target DPI".
+    "other_jpeg_quality": (1, 100, 1),
     "supersampling": (1, 4, 1),
     "ink_coverage": (1, 99, 1),
+    "edge_sigma": (MIN_EDGE_SIGMA, MAX_EDGE_SIGMA, 0.05),
+    "edge_shift": (1, GRAY_LEVELS - 1, 1),
+    "edge_contrast": (1, GRAY_LEVELS - 1, 1),
+    "edge_dominance": (1, GRAY_LEVELS - 1, 1),
     "threshold": (1, 255, 1),
     "window": (3, 501, 2),
     "k": (0.01, 1, 0.01),
@@ -70,8 +78,16 @@ TIPS = {
     "dpi": "Target output resolution of the 1-bit scan. Try 200 DPI for a compact copy, or 180 for larger print. Supersampling only affects processing. Text/vector objects are retained separately.",
     "dpi_policy": "Use native image DPI (default) caps sampling below the target for low-resolution images. Render at target DPI asks the PDF renderer to enlarge them, which may keep visible pixel steps. The Images tab shows each image's effective DPI.",
     "smart_crop": "Trim off-page pixels from single-use scans. Preserves page size, placement and OCR. Shared images, masks and complex clips are left intact. Cropped areas cannot be recovered from the output.",
-    "bitonal_only": "Reduce existing black-and-white scans to at most the target DPI. Keep lower-resolution pixels, color and gray layers, masks, OCR text and vectors. Text enhancements and region settings are bypassed.",
-    "ink_coverage": "Minimum black area for a reduced pixel to become black. Start at 50%. Lower it for faint strokes or raise it for clogged letters. Unchanged grids retain their pixels.",
+    "recompress": "Recompress existing 1-bit scans. Optionally reduce other images without binarizing them. Keep masks, OCR text and vectors. Ordinary binarization and region settings are bypassed.",
+    "downsample_other": "Reduce higher-resolution grayscale and color images at their original bit depth. Keep masked or unsupported images and any stream that would grow.",
+    "other_dpi": "DPI limit for non-1-bit images only. The lowest setting follows Target DPI. Try 180 for illustrations alongside 250 DPI text. Lower resolutions are never enlarged.",
+    "other_jpeg_quality": "Only affects JPEG images being reduced. Higher quality can make the new stream larger, in which case the original is kept. Try 60 for smaller files and check fine print.",
+    "smooth_edges": "Smooth uneven edges along horizontal and vertical strokes. Keep fine gaps open and avoid joining or breaking strokes. Turn off to compare with area sampling. Output stays 1-bit.",
+    "edge_sigma": "How far to smooth along a stroke, measured in output pixels (Gaussian sigma). Start at 1.15. Lower it to keep small details or raise it to reduce bumps.",
+    "edge_shift": "Maximum change to a pixel's ink coverage, in steps of 1/255. Start at 45 (about 18%). Lower it to keep more of the original outline.",
+    "edge_contrast": "Minimum difference across an edge on a 0–255 scale. Start at 150. Raise it to smooth only high-contrast edges.",
+    "edge_dominance": "Minimum difference between horizontal and vertical contrast on a 0–255 scale. Start at 100. Raise it to leave more slanted edges and corners alone.",
+    "ink_coverage": "Black area threshold for the final 1-bit image. Start at 50%. Lower it for faint strokes or raise it for clogged letters. Unchanged grids retain their pixels.",
     "supersampling": "1× processes the sampled pixels directly. 3× thresholds nine internal samples per pixel and keeps the majority. Ties at 2× and 4× use the original-size decision. Higher factors need more time and memory. Output DPI stays the same.",
     "mode": "Fixed threshold suits evenly lit scans. Sauvola computes a local threshold and usually handles uneven gray backgrounds better. Compare a difficult page before exporting.",
     "threshold": "Pixels darker than this value become black (0=black, 255=white). Increase to retain faint strokes; decrease to remove gray noise. Start near 180 and check thin strokes and punctuation.",
@@ -110,10 +126,11 @@ TIPS = {
     "vectors": "Change non-white vector paint to black for e-ink; white stays white. Text, OCR, links and annotations are retained. Start off for colored charts where colors carry meaning.",
 }
 
-type Editor = QtWidgets.QCheckBox | QtWidgets.QComboBox | QtWidgets.QSpinBox | QtWidgets.QDoubleSpinBox
+type Editor = (QtWidgets.QAbstractButton | QtWidgets.QGroupBox | QtWidgets.QComboBox
+               | QtWidgets.QSpinBox | QtWidgets.QDoubleSpinBox)
 
 
-class SettingsPanel(QtWidgets.QTabWidget, Ui_SettingsPanel):
+class SettingsPanel(QtWidgets.QWidget, Ui_SettingsPanel):
     """Edit a complete profile through grouped, dependency-aware controls.
 
     Signals:
@@ -133,16 +150,29 @@ class SettingsPanel(QtWidgets.QTabWidget, Ui_SettingsPanel):
         self._loading = False
         self.editing = False
         self.setupUi(self)
+        self._binarize_tabs = (self.text_scroll, self.special_scroll, self.images_scroll, self.cleanup_scroll)
+        self._mode_shown: bool | None = None
         self.supersampling_editor.setSuffix("×")
+        self.edge_sigma_editor.setSuffix(" px")
+        ButtonIcon.RESET.apply_to(self.reset_smoothing)
+        self.reset_smoothing.clicked.connect(self._reset_smoothing)
         self.ink_coverage_editor.setSuffix("%")
         self._jbig2_available = jbig2.executable() is not None
         self.editors: dict[str, Editor] = {
             "dpi": self.dpi_editor,
             "dpi_policy": self.dpi_policy_editor,
             "supersampling": self.supersampling_editor,
-            "bitonal_only": self.bitonal_only_editor,
+            "recompress": self.recompress_editor,
+            "downsample_other": self.downsample_other_editor,
+            "other_dpi": self.other_dpi_editor,
+            "other_jpeg_quality": self.other_jpeg_quality_editor,
             "smart_crop": self.smart_crop_editor,
             "ink_coverage": self.ink_coverage_editor,
+            "smooth_edges": self.smooth_edges_editor,
+            "edge_sigma": self.edge_sigma_editor,
+            "edge_shift": self.edge_shift_editor,
+            "edge_contrast": self.edge_contrast_editor,
+            "edge_dominance": self.edge_dominance_editor,
             "mode": self.mode_editor,
             "threshold": self.threshold_editor,
             "window": self.window_editor,
@@ -187,11 +217,27 @@ class SettingsPanel(QtWidgets.QTabWidget, Ui_SettingsPanel):
             "regions.clean_background": self.regions_clean_background_editor,
             "vectors": self.vectors_editor,
         }
+        # Each page has its own controls for shared profile values. Read the
+        # visible copy on commit and populate both copies from the validated config.
+        self._recompress_editors: dict[str, Editor] = {
+            "dpi": self.recompress_dpi_editor,
+            "smart_crop": self.recompress_smart_crop_editor,
+            "binary_codec": self.recompress_binary_codec_editor,
+            "flate_level": self.recompress_flate_level_editor,
+            "try_jbig2": self.recompress_try_jbig2_editor,
+        }
+        self._bindings = (*self.editors.items(), *self._recompress_editors.items())
         self.labels = {
             "dpi": self.dpi_label,
             "dpi_policy": self.dpi_policy_label,
             "supersampling": self.supersampling_label,
             "ink_coverage": self.ink_coverage_label,
+            "edge_sigma": self.edge_sigma_label,
+            "edge_shift": self.edge_shift_label,
+            "edge_contrast": self.edge_contrast_label,
+            "edge_dominance": self.edge_dominance_label,
+            "other_dpi": self.other_dpi_label,
+            "other_jpeg_quality": self.other_jpeg_quality_label,
             "mode": self.mode_label,
             "threshold": self.threshold_label,
             "window": self.window_label,
@@ -230,10 +276,13 @@ class SettingsPanel(QtWidgets.QTabWidget, Ui_SettingsPanel):
             "regions.color_text_white_point": self.regions_color_text_white_point_slider,
         }
         self._keys: dict[QtCore.QObject, str] = {}
-        for key, editor in self.editors.items():
+        for key, label in self.labels.items():
+            label.setToolTip(TIPS[key])
+        self.recompress_dpi_label.setToolTip(TIPS["dpi"])
+        self.recompress_binary_codec_label.setToolTip(TIPS["binary_codec"])
+        self.recompress_flate_level_label.setToolTip(TIPS["flate_level"])
+        for key, editor in self._bindings:
             editor.setToolTip(TIPS[key])
-            if key in self.labels:
-                self.labels[key].setToolTip(TIPS[key])
             if isinstance(editor, QtWidgets.QComboBox):
                 for value, label in CHOICES[key]:
                     editor.addItem(label, value)
@@ -241,7 +290,7 @@ class SettingsPanel(QtWidgets.QTabWidget, Ui_SettingsPanel):
                 # cached minimum size so long choices wrap their form rows correctly.
                 QtCore.QCoreApplication.sendEvent(editor, QtCore.QEvent(QtCore.QEvent.Type.StyleChange))
                 editor.activated.connect(lambda _, key=key: self._commit(key))
-            elif isinstance(editor, QtWidgets.QCheckBox):
+            elif isinstance(editor, (QtWidgets.QAbstractButton, QtWidgets.QGroupBox)):
                 editor.toggled.connect(lambda _, key=key: self._commit(key))
             else:
                 low, high, step = NUMBER_RANGES[key]
@@ -258,12 +307,13 @@ class SettingsPanel(QtWidgets.QTabWidget, Ui_SettingsPanel):
                 editor.installEventFilter(self)
                 self._keys[editor] = key
         if not features.check("libtiff"):
-            model = cast(QtGui.QStandardItemModel, self.binary_codec_editor.model())
-            for codec in BitonalCodec:
-                if codec.requires_libtiff:
-                    item = model.item(self.binary_codec_editor.findData(codec.value))
-                    item.setEnabled(False)
-                    item.setToolTip("Requires Pillow with libtiff support.")
+            for combo in (self.binary_codec_editor, self.recompress_binary_codec_editor):
+                model = cast(QtGui.QStandardItemModel, combo.model())
+                for codec in BitonalCodec:
+                    if codec.requires_libtiff:
+                        item = model.item(combo.findData(codec.value))
+                        item.setEnabled(False)
+                        item.setToolTip("Requires Pillow with libtiff support.")
         for key, slider in self.sliders.items():
             spin = cast(QtWidgets.QSpinBox, self.editors[key])
             slider.setRange(spin.minimum(), spin.maximum())
@@ -276,6 +326,30 @@ class SettingsPanel(QtWidgets.QTabWidget, Ui_SettingsPanel):
         set_text_style(self.error, "red")
         self.set_config(self.config)
 
+    def set_profile_enabled(self, enabled: bool) -> None:
+        """Lock profile controls on skipped pages while keeping Output available."""
+        self.mode_row.setEnabled(enabled)
+        for page in (*self._binarize_tabs, self.recompress_scroll):
+            page.setEnabled(enabled)
+
+    def _reset_smoothing(self) -> None:
+        self.edge_sigma_editor.setValue(DEFAULT_PROCESSING.edge_sigma)
+        self.edge_shift_editor.setValue(DEFAULT_PROCESSING.edge_shift)
+        self.edge_contrast_editor.setValue(DEFAULT_PROCESSING.edge_contrast)
+        self.edge_dominance_editor.setValue(DEFAULT_PROCESSING.edge_dominance)
+        self._commit("smooth_edges")
+
+    def _show_mode(self, recompress: bool) -> None:
+        if recompress == self._mode_shown:
+            return
+        self._mode_shown = recompress
+        target = self.recompress_scroll if recompress else self.text_scroll
+        self.tabs.setTabVisible(self.tabs.indexOf(target), True)
+        self.tabs.setCurrentWidget(target)
+        for page in self._binarize_tabs:
+            self.tabs.setTabVisible(self.tabs.indexOf(page), not recompress)
+        self.tabs.setTabVisible(self.tabs.indexOf(self.recompress_scroll), recompress)
+
     def set_config(self, config: Config) -> None:
         """Populate controls without generating edits or page assignments."""
         self._loading = True
@@ -283,10 +357,12 @@ class SettingsPanel(QtWidgets.QTabWidget, Ui_SettingsPanel):
             self.config = config
             values = config.values()
             values["regions.threshold"] = config.processing.regions.cutoff
-            for key, editor in self.editors.items():
+            if not config.processing.recompress:
+                self.binarize_editor.setChecked(True)
+            for key, editor in self._bindings:
                 value = values[key]
                 blocker = QtCore.QSignalBlocker(editor)
-                if isinstance(editor, QtWidgets.QCheckBox):
+                if isinstance(editor, (QtWidgets.QAbstractButton, QtWidgets.QGroupBox)):
                     editor.setChecked(bool(value))
                 elif isinstance(editor, QtWidgets.QComboBox):
                     editor.setCurrentIndex(editor.findData(value))
@@ -307,11 +383,17 @@ class SettingsPanel(QtWidgets.QTabWidget, Ui_SettingsPanel):
 
     def _values(self) -> dict[str, Json]:
         result: dict[str, Json] = {}
+        # The radio button may already show the next mode while the previous
+        # tab still holds pending edits.
+        mirrors = self._recompress_editors if self.config.processing.recompress else {}
         for key, editor in self.editors.items():
-            if isinstance(editor, QtWidgets.QCheckBox):
+            editor = mirrors.get(key, editor)
+            if isinstance(editor, (QtWidgets.QAbstractButton, QtWidgets.QGroupBox)):
                 result[key] = editor.isChecked()
             elif isinstance(editor, QtWidgets.QComboBox):
                 result[key] = str(editor.currentData())
+            elif editor is self.other_dpi_editor and editor.value() == editor.minimum():
+                result[key] = 0
             else:
                 result[key] = editor.value()
         return result
@@ -322,7 +404,7 @@ class SettingsPanel(QtWidgets.QTabWidget, Ui_SettingsPanel):
 
     def commit_pending(self) -> bool:
         """Finish numeric edits before navigation or export snapshots are created."""
-        for editor in self.editors.values():
+        for _, editor in self._bindings:
             if isinstance(editor, QtWidgets.QAbstractSpinBox):
                 editor.interpretText()
         self._commit("")
@@ -340,7 +422,7 @@ class SettingsPanel(QtWidgets.QTabWidget, Ui_SettingsPanel):
         if focus is None or not self.editing:
             return False
         return any(editor.isEnabled() and isinstance(editor, QtWidgets.QAbstractSpinBox)
-                   and (focus is editor or editor.isAncestorOf(focus)) for editor in self.editors.values())
+                   and (focus is editor or editor.isAncestorOf(focus)) for _, editor in self._bindings)
 
     def _commit(self, key: str) -> None:
         if self._loading:
@@ -355,6 +437,10 @@ class SettingsPanel(QtWidgets.QTabWidget, Ui_SettingsPanel):
             config = Config.from_values(values)
         except ValueError as exc:
             self.valid = False
+            if key == "recompress":
+                with QtCore.QSignalBlocker(self.recompress_editor):
+                    selected = self.recompress_editor if self.config.processing.recompress else self.binarize_editor
+                    selected.setChecked(True)
             self.error.setText(str(exc))
             self.setToolTip(str(exc))
             self.validityChanged.emit(False)
@@ -368,16 +454,9 @@ class SettingsPanel(QtWidgets.QTabWidget, Ui_SettingsPanel):
 
     def _availability(self) -> None:
         settings = self.config.processing
-        only = settings.bitonal_only
-        self.dpi_form.setRowVisible(self.ink_coverage_editor, only)
-        for row in (self.dpi_policy_editor, self.supersampling_editor):
-            self.dpi_form.setRowVisible(row, not only)
-        for row in (self.mode_editor, self.threshold_row, self.window_editor, self.k_editor):
-            self.mode_form.setRowVisible(row, not only)
-        for group in (self.levels_line, self.levels_group, self.sharpen_line, self.sharpen_group):
-            group.setVisible(not only)
-        for tab in (self.special_scroll, self.images_scroll, self.cleanup_scroll):
-            self.setTabEnabled(self.indexOf(tab), not only)
+        self._show_mode(settings.recompress)
+        for row in (self.other_dpi_editor, self.other_jpeg_quality_editor):
+            self.other_form.setRowVisible(row, settings.downsample_other)
         image = settings.regions
         follow = image.color_text_enabled and image.color_text_mode is regions._ColorTextMode.FOLLOW
         active = image.enabled or follow or self.imported_regions
@@ -411,8 +490,11 @@ class SettingsPanel(QtWidgets.QTabWidget, Ui_SettingsPanel):
             "regions.dither": active and image.mode not in (regions._Mode.KEEP, regions._Mode.GRAY8),
             "regions.denoise_area": image.denoise, "regions.denoise_distance": image.denoise,
         }
+        self.recompress_flate_level_label.setEnabled(enabled["flate_level"])
         for key, state in enabled.items():
             self.editors[key].setEnabled(state)
+            if key in self._recompress_editors:
+                self._recompress_editors[key].setEnabled(state)
             if key in self.labels:
                 self.labels[key].setEnabled(state)
             if key in self.sliders:

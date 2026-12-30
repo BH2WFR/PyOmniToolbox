@@ -32,6 +32,8 @@ DEFAULT_BLACK_POINT = 0
 DEFAULT_WHITE_POINT = GRAY_LEVELS - 1
 DEFAULT_SUPERSAMPLING = 1
 MAX_SUPERSAMPLING = 4
+MIN_EDGE_SIGMA = 0.30
+MAX_EDGE_SIGMA = 2.00
 _RegionSettings = regions._Settings
 
 
@@ -60,9 +62,17 @@ class _Processing:
     black_point: int = DEFAULT_BLACK_POINT
     white_point: int = DEFAULT_WHITE_POINT
     supersampling: int = DEFAULT_SUPERSAMPLING
-    bitonal_only: bool = False
+    recompress: bool = False
+    downsample_other: bool = False
+    other_dpi: int = 0  # Follow the main DPI target.
+    other_jpeg_quality: int = 80
     smart_crop: bool = False
     ink_coverage: int = 50
+    smooth_edges: bool = True
+    edge_sigma: float = 1.15
+    edge_shift: int = 45
+    edge_contrast: int = 150
+    edge_dominance: int = 100
     smooth_texture: bool = False
     try_jbig2: bool = False
     vectors: bool = False
@@ -99,8 +109,24 @@ def _validate_settings(dpi: int, threshold: int, workers: int, processing: _Proc
         raise ValueError("Levels must satisfy 0 <= black point < white point <= 255.")
     if type(processing.smart_crop) is not bool:
         raise ValueError("Smart crop must be on or off.")
-    if type(processing.bitonal_only) is not bool:
-        raise ValueError("One-bit recompression must be on or off.")
+    if type(processing.recompress) is not bool:
+        raise ValueError("Recompression must be on or off.")
+    if type(processing.downsample_other) is not bool:
+        raise ValueError("Downsampling non-1-bit images must be on or off.")
+    if (type(processing.other_dpi) is not int
+            or processing.other_dpi != 0 and not MIN_DPI <= processing.other_dpi <= MAX_DPI):
+        raise ValueError(f"Other image DPI must be 0 (use target DPI) or between {MIN_DPI} and {MAX_DPI}.")
+    if type(processing.other_jpeg_quality) is not int or not 1 <= processing.other_jpeg_quality <= 100:
+        raise ValueError("JPEG quality must be an integer from 1 to 100.")
+    if type(processing.smooth_edges) is not bool:
+        raise ValueError("Text edge smoothing must be on or off.")
+    if (type(processing.edge_sigma) not in (float, int)
+            or not MIN_EDGE_SIGMA <= processing.edge_sigma <= MAX_EDGE_SIGMA):
+        raise ValueError(f"Smoothing width must be between {MIN_EDGE_SIGMA} and {MAX_EDGE_SIGMA} pixels.")
+    for label, value in (("Maximum adjustment", processing.edge_shift), ("Minimum edge contrast", processing.edge_contrast),
+                         ("Axis preference", processing.edge_dominance)):
+        if type(value) is not int or not 1 <= value < GRAY_LEVELS:
+            raise ValueError(f"{label} must be an integer from 1 to {GRAY_LEVELS - 1}.")
     if type(processing.ink_coverage) is not int or not 1 <= processing.ink_coverage <= 99:
         raise ValueError("Ink coverage must be an integer from 1 to 99 percent.")
     if type(processing.smooth_texture) is not bool or type(processing.try_jbig2) is not bool:

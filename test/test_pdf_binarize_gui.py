@@ -295,6 +295,53 @@ class ProfileTests(unittest.TestCase):
                 with pymupdf.open(single) as extracted:
                     self.assertEqual(width, extracted[0].get_images()[0][2])
 
+    def test_recompress_preserves_jpeg_color_and_matches_single_page_export(self) -> None:
+        source = self.folder / "color.pdf"
+        with pymupdf.open() as doc, io.BytesIO() as stream:
+            with Image.new("RGB", (480, 360), "red") as image:
+                ImageDraw.Draw(image).rectangle((240, 0, 479, 359), fill="blue")
+                image.save(stream, "JPEG", quality=95)
+            for _ in range(2):
+                page = doc.new_page(width=120, height=90)
+                page.insert_image(page.rect, stream=stream.getvalue())
+            color_space = doc[0].get_images()[0][5]
+            doc.save(source)
+        project = Project.create(source, 2)
+        project.assign(SKIP_ID, "2")
+        project.profiles[DEFAULT_ID].config = Config.from_values({
+            "recompress": True, "dpi": 250, "downsample_other": True, "other_dpi": 144,
+            "other_jpeg_quality": 60, "smart_crop": True,
+        })
+        target, single = self.folder / "color_recompressed.pdf", self.folder / "preview.pdf"
+        export_project(project, target)
+        export_project(project, single, one_page=True)
+        with pymupdf.open(target) as after, pymupdf.open(single) as preview:
+            image_info = after[0].get_images()[0]
+            self.assertEqual(image_info[2:6], (240, 180, 8, color_space))
+            self.assertEqual(image_info[8], "DCTDecode")
+            self.assertEqual(after[1].get_images()[0][2:4], (480, 360))
+            pix = after[0].get_pixmap()
+            self.assertEqual(pix.digest, preview[0].get_pixmap().digest)
+            self.assertGreater(pix.pixel(20, 40)[0], 240)
+            self.assertGreater(pix.pixel(90, 40)[2], 240)
+
+    def test_recompression_suffix_uses_only_processed_profiles(self) -> None:
+        project = self.project
+        self.assertEqual(project.output_suffix(), "binarized")
+        other = project.add_profile("Color pages", DEFAULT_ID)
+        project.profiles[DEFAULT_ID].config = Config.from_values({"recompress": True})
+        project.assign(SKIP_ID, "1")
+        self.assertEqual(project.output_suffix(), "recompressed")
+        self.assertEqual(project.output_suffix(one_page=True), "preview_p1")
+        project.assign(other, "3")
+        self.assertEqual(project.output_suffix(), "binarized")
+        project.current_page = 1
+        self.assertEqual(project.output_suffix(one_page=True), "preview_p2_recompressed")
+        project.show_original = True
+        self.assertEqual(project.output_suffix(one_page=True), "preview_p2")
+        project.assign(SKIP_ID, "all")
+        self.assertEqual(project.output_suffix(), "binarized")
+
     def test_existing_bitonal_scans_preview_export_and_second_pass(self) -> None:
         # Produce an old-style high-DPI scan, retaining a color cover.
         old = self.folder / "book_binarized.pdf"
@@ -308,7 +355,8 @@ class ProfileTests(unittest.TestCase):
         project = Project.create(old, 3)
         project.current_page = 1
         project.profiles[DEFAULT_ID].config = Config.from_values({
-            "dpi": 250, "bitonal_only": True, "ink_coverage": 50, "try_jbig2": True,
+            "dpi": 250, "recompress": True, "ink_coverage": 50, "try_jbig2": True,
+            "edge_sigma": 0.85, "edge_shift": 20, "edge_contrast": 180, "edge_dominance": 130,
             "mode": "sauvola", "supersampling": 4, "regions.enabled": True, "vectors": True,
         })
         project = Project.from_data(json.loads(json.dumps(project.to_data())))
@@ -337,7 +385,7 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(shown[0].get_pixmap().digest, after[1].get_pixmap().digest)
         again = Project.create(target, 3)
         again.profiles[DEFAULT_ID].config = Config.from_values({
-            "dpi": 400, "dpi_policy": "target", "bitonal_only": True, "ink_coverage": 90,
+            "dpi": 400, "dpi_policy": "target", "recompress": True, "ink_coverage": 90,
         })
         last = self.folder / "again.pdf"
         export_project(again, last)
@@ -443,6 +491,19 @@ class GuiTests(unittest.TestCase):
         self.window.close()
         self.application.processEvents()
 
+    def test_parallel_image_limit_label_and_tooltip(self) -> None:
+        spinner = self.window.workers
+        tip = spinner.toolTip()
+        self.assertIn("threads", tip)
+        self.assertIn("different pages", tip)
+        self.assertIn("memory", tip)
+        self.assertEqual(spinner.lineEdit().toolTip(), tip)
+        label = self.window.output_tab.findChild(QtWidgets.QLabel, "workers_label")
+        self.assertIsNotNone(label)
+        self.assertEqual(label.text(), "Images processed at once")
+        self.assertIn("up to 8 images", tip)
+        self.assertEqual(label.toolTip(), tip)
+
     def test_profile_input_dialog_ranges_and_label_tooltips(self) -> None:
         window = self.window
         with patch.object(QtWidgets.QInputDialog, "getText", return_value=("1", True)) as prompt:
@@ -470,14 +531,14 @@ class GuiTests(unittest.TestCase):
 
     def test_colored_text_controls_follow_detection_and_whitening_switches(self) -> None:
         panel = self.window.settings
-        panel.setCurrentWidget(panel.images_scroll)
+        panel.tabs.setCurrentWidget(panel.images_scroll)
         self.application.processEvents()
-        self.assertEqual([panel.tabText(i) for i in range(panel.count())],
+        self.assertEqual([panel.tabs.tabText(i) for i in range(panel.tabs.count()) if panel.tabs.isTabVisible(i)],
                          ["Text", "Special text", "Images", "Cleanup", "Output"])
         for control in (panel.regions_enlarge_editor, panel.regions_sharpen_label, panel.regions_sharpen_editor):
             self.assertTrue(control.isVisible())
             self.assertGreaterEqual(control.width(), control.minimumSizeHint().width())
-        panel.setCurrentWidget(panel.special_scroll)
+        panel.tabs.setCurrentWidget(panel.special_scroll)
         self.application.processEvents()
         for control in (panel.regions_shaded_mode_editor, panel.regions_shaded_rules_editor,
                         panel.regions_shaded_fallback_editor, panel.regions_color_text_mode_editor):
@@ -507,35 +568,145 @@ class GuiTests(unittest.TestCase):
 
     def test_recompress_mode_hides_irrelevant_controls_and_restores_them(self) -> None:
         panel = self.window.settings
-        panel.setCurrentWidget(panel.text_scroll)
+        panel.tabs.setCurrentWidget(panel.text_scroll)
         panel.set_config(Config.from_values({"supersampling": 3, "mode": "sauvola", "regions.enabled": True}))
+        self.assertEqual(panel.recompress_editor.text(), "Recompress")
+        self.assertFalse(panel.downsample_other_editor.isVisible())
         self.assertFalse(panel.ink_coverage_editor.isVisible())
+        self.assertFalse(panel.smooth_edges_editor.isVisible())
         self.assertTrue(panel.smart_crop_editor.isVisible())
         self.assertFalse(panel.smart_crop_editor.isChecked())
         panel.smart_crop_editor.setChecked(True)
-        panel.bitonal_only_editor.setChecked(True)
-        self.assertTrue(panel.smart_crop_editor.isVisible())
+        panel.recompress_editor.click()
+        self.assertTrue(panel.recompress_smart_crop_editor.isVisible())
+        self.assertTrue(panel.recompress_smart_crop_editor.isChecked())
         self.assertTrue(panel.config.processing.smart_crop)
-        self.assertTrue(panel.config.processing.bitonal_only)
+        self.assertTrue(panel.config.processing.recompress)
+        self.assertTrue(panel.downsample_other_editor.isVisible())
+        self.assertFalse(panel.downsample_other_editor.isChecked())
+        self.assertFalse(panel.other_dpi_editor.isVisible())
+        panel.downsample_other_editor.setChecked(True)
+        self.assertTrue(panel.other_dpi_editor.isVisible())
+        self.assertEqual(panel.other_dpi_editor.text(), "Use target DPI")
+        self.assertEqual(panel.config.processing.other_dpi, 0)
+        self.assertEqual(panel.other_jpeg_quality_editor.value(), 80)
+        panel.other_dpi_editor.setValue(180)
+        panel.other_jpeg_quality_editor.setValue(60)
+        self.assertTrue(panel.commit_pending())
+        restored = Config.from_values(panel.config.values())
+        self.assertTrue(restored.processing.downsample_other)
+        self.assertEqual(restored.processing.other_dpi, 180)
+        self.assertEqual(restored.processing.other_jpeg_quality, 60)
+        panel.downsample_other_editor.setChecked(False)
+        self.assertFalse(panel.other_jpeg_quality_editor.isVisible())
+        self.assertFalse(panel.other_dpi_editor.isVisible())
         self.assertFalse(panel.supersampling_editor.isVisible())
         self.assertFalse(panel.threshold_editor.isVisible())
         self.assertTrue(panel.ink_coverage_editor.isVisible())
         self.assertEqual(panel.ink_coverage_editor.text(), "50%")
+        self.assertTrue(panel.smooth_edges_editor.isVisible())
+        self.assertTrue(panel.smooth_edges_editor.isChecked())
+        original = panel.config.preview_key()
+        panel.smooth_edges_editor.setChecked(False)
+        self.assertNotEqual(panel.config.preview_key(), original)
+        self.assertFalse(Config.from_values(panel.config.values()).processing.smooth_edges)
         panel.ink_coverage_editor.setValue(41)
         panel.ink_coverage_editor.editingFinished.emit()
         self.assertEqual(panel.config.processing.ink_coverage, 41)
-        self.assertTrue(panel.binary_codec_editor.isEnabled())
-        self.assertFalse(panel.isTabEnabled(panel.indexOf(panel.images_scroll)))
-        self.assertTrue(panel.isTabEnabled(panel.indexOf(self.window.output_tab)))
-        panel.bitonal_only_editor.setChecked(False)
+        self.assertTrue(panel.recompress_binary_codec_editor.isEnabled())
+        self.assertFalse(panel.tabs.isTabVisible(panel.tabs.indexOf(panel.images_scroll)))
+        self.assertTrue(panel.tabs.isTabVisible(panel.tabs.indexOf(self.window.output_tab)))
+        panel.binarize_editor.click()
+        self.assertFalse(panel.smooth_edges_editor.isVisible())
         self.assertTrue(panel.supersampling_editor.isVisible())
         self.assertEqual(panel.supersampling_editor.value(), 3)
         self.assertTrue(panel.window_editor.isEnabled())
-        self.assertTrue(panel.isTabEnabled(panel.indexOf(panel.images_scroll)))
+        self.assertTrue(panel.tabs.isTabVisible(panel.tabs.indexOf(panel.images_scroll)))
         self.assertTrue(panel.regions_enabled_editor.isChecked())
-        for key, value in (("ink_coverage", 0), ("ink_coverage", 100), ("bitonal_only", 1), ("smart_crop", 1)):
+        for key, value in (("ink_coverage", 0), ("ink_coverage", 100), ("recompress", 1),
+                           ("edge_sigma", 0.29), ("edge_sigma", 2.01), ("edge_sigma", True),
+                           ("edge_shift", 0), ("edge_contrast", 256), ("edge_dominance", 1.5),
+                           ("smart_crop", 1), ("smooth_edges", 1), ("downsample_other", 1), ("other_dpi", 35),
+                           ("other_dpi", 1201), ("other_jpeg_quality", 0), ("other_jpeg_quality", 101)):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 Config.from_values({key: value})
+
+    def test_recompress_tabs_follow_profile_and_preserve_shared_edits(self) -> None:
+        window = self.window
+        panel = window.settings
+        tabs = panel.tabs
+        project = window.project
+        other = project.add_profile("Regular text", DEFAULT_ID)
+        project.assign(other, "2")
+        project.assign(SKIP_ID, "3")
+        window._load_profiles()
+        window._load_current_page()
+        self.assertTrue(panel.binarize_editor.isChecked())
+        self.assertFalse(tabs.isAncestorOf(panel.mode_row))
+        tabs.setCurrentWidget(panel.images_scroll)
+        changes = QtTest.QSignalSpy(panel.configChanged)
+        panel.recompress_editor.click()
+        self.assertEqual(changes.count(), 1)
+        self.assertIs(tabs.currentWidget(), panel.recompress_scroll)
+        self.assertEqual([tabs.tabText(i) for i in range(tabs.count()) if tabs.isTabVisible(i)],
+                         ["Recompress", "Output"])
+        panel.recompress_dpi_editor.setValue(250)
+        panel.recompress_flate_level_editor.setValue(4)
+        panel.recompress_smart_crop_editor.click()
+        panel.ink_coverage_editor.setValue(46)
+        panel.recompress_binary_codec_editor.setCurrentIndex(panel.recompress_binary_codec_editor.findData("flate"))
+        self.assertTrue(panel.commit_pending())
+        self.assertFalse(panel.recompress_try_jbig2_editor.isEnabled())
+        self.assertEqual(project.profiles[DEFAULT_ID].config.dpi, 250)
+        tabs.setCurrentWidget(window.output_tab)
+        panel.binarize_editor.click()
+        self.assertIs(tabs.currentWidget(), panel.text_scroll)
+        self.assertEqual(panel.dpi_editor.value(), 250)
+        self.assertTrue(panel.smart_crop_editor.isChecked())
+        self.assertEqual(panel.flate_level_editor.value(), 4)
+        self.assertEqual(panel.binary_codec_editor.currentData(), "flate")
+        panel.recompress_editor.click()
+        self.assertEqual(panel.ink_coverage_editor.value(), 46)
+        number = changes.count()
+        window.go_page(1)
+        self.assertTrue(panel.binarize_editor.isChecked())
+        self.assertIs(tabs.currentWidget(), panel.text_scroll)
+        self.assertEqual(panel.dpi_editor.value(), Config().dpi)
+        window.go_page(2)
+        self.assertFalse(panel.mode_row.isEnabled())
+        self.assertTrue(window.output_tab.isEnabled())
+        window.go_page(0)
+        self.assertTrue(panel.mode_row.isEnabled())
+        self.assertTrue(panel.recompress_editor.isChecked())
+        self.assertEqual(panel.recompress_dpi_editor.value(), 250)
+        self.assertEqual(changes.count(), number)
+
+    def test_recompress_smoothing_controls_reset_only_the_filter(self) -> None:
+        panel = self.window.settings
+        panel.set_config(Config.from_values({"recompress": True, "dpi": 250, "ink_coverage": 47}))
+        controls = (panel.edge_sigma_editor, panel.edge_shift_editor, panel.edge_contrast_editor,
+                    panel.edge_dominance_editor)
+        initial = panel.config
+        self.assertEqual([editor.value() for editor in controls], [1.15, 45, 150, 100])
+        for editor, value in zip(controls, (0.75, 25, 185, 135)):
+            self.assertTrue(editor.isVisible() and editor.toolTip())
+            editor.setValue(value)
+        self.assertTrue(panel.commit_pending())
+        changed = panel.config
+        self.assertNotEqual(initial.preview_key(), changed.preview_key())
+        self.assertEqual(changed, Config.from_values(changed.values()))
+        panel.smooth_edges_editor.setChecked(False)
+        self.assertTrue(all(not editor.isEnabled() for editor in controls))
+        self.assertTrue(panel.ink_coverage_editor.isEnabled())
+        panel.smooth_edges_editor.setChecked(True)
+        panel.binarize_editor.click()
+        self.assertFalse(panel.smooth_edges_editor.isVisible())
+        panel.recompress_editor.click()
+        self.assertEqual(panel.config, changed)
+        changes = QtTest.QSignalSpy(panel.configChanged)
+        panel.reset_smoothing.click()
+        self.assertEqual(changes.count(), 1)
+        self.assertEqual(panel.config, initial)
 
     def test_supersampling_and_export_only_codec_are_independent(self) -> None:
         with patch("personal_pdf_tools.binarizer.panel.jbig2.executable", return_value="jbig2"):
@@ -568,7 +739,7 @@ class GuiTests(unittest.TestCase):
         revision = self.window._preview_revision
         state = PreviewState.from_project(self.window.project)
         panel = self.window.settings
-        panel.setCurrentWidget(panel.text_scroll)
+        panel.tabs.setCurrentWidget(panel.text_scroll)
         combo, spin = panel.binary_codec_editor, panel.flate_level_editor
         self.assertEqual(combo.currentText(), "Which is smallest")
         self.assertEqual((spin.minimum(), spin.maximum(), spin.value()), (0, 9, 9))
@@ -683,6 +854,18 @@ class GuiTests(unittest.TestCase):
         wait_for(lambda: not window.runner.busy and window._displayed_page is not None)
         self.assertEqual(window.project.source, moved)
 
+    def test_save_suggests_suffix_of_completed_recompression_after_edits(self) -> None:
+        window = self.window
+        window.settings.recompress_editor.click()
+        window.binarize_button.click()
+        wait_for(lambda: not window.runner.busy)
+        self.assertTrue(window.draft.is_file())
+        window.settings.binarize_editor.click()
+        with (patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.StandardButton.Save),
+              patch.object(QtWidgets.QFileDialog, "getSaveFileName", return_value=("", "")) as dialog):
+            window._export()
+        self.assertEqual(Path(dialog.call_args.args[2]).name, f"{self.source.stem}_recompressed.pdf")
+
     def test_output_dialog_numbers_defaults_and_requires_explicit_overwrite(self) -> None:
         from personal_pdf_tools.common.file_actions import choose_pdf_output
         target = self.source.with_stem(self.source.stem + "_binarized")
@@ -747,7 +930,7 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(self.window.project.assignments, before)
         self.assertTrue(self.window.original.isChecked())
         self.assertEqual(self.window.profile_list.currentItem().data(0, QtCore.Qt.ItemDataRole.UserRole), SKIP_ID)
-        self.assertFalse(self.window.settings.widget(0).isEnabled())
+        self.assertFalse(self.window.settings.text_scroll.isEnabled())
         self.window.go_page(2)
         self.window.preview_timer.stop()
         self.assertEqual(self.window.original.styleSheet(), text_stylesheet("orange", bold=True))
@@ -1477,7 +1660,7 @@ class GuiTests(unittest.TestCase):
             window.profile_list.setCurrentItem(window.profile_list.topLevelItem(1))
             window.preview_timer.stop()
             self.assertEqual(window.project.assignments, [SKIP_ID] * 3)
-            self.assertFalse(window.settings.widget(0).isEnabled())
+            self.assertFalse(window.settings.text_scroll.isEnabled())
             self.assertEqual(window.navigation.selected_pages(), (0, 1, 2))
             start.assert_not_called()
         click_page(1, QtCore.Qt.KeyboardModifier.NoModifier)

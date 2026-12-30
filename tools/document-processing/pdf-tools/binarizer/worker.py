@@ -25,7 +25,7 @@ MAX_DISPLAY_PIXELS = MAX_PREVIEW_PIXELS
 
 
 def _overrides(project: Project, config: Config) -> dict[int, tuple[regions._Region, ...]]:
-    if config.processing.bitonal_only:
+    if config.processing.recompress:
         return {}
     settings = replace(config.processing.regions, input=project.output.region_input)
     return regions._read_config(project.output.region_input, project.source, project.page_count, settings)
@@ -177,19 +177,9 @@ def export_project(project: Project, output: Path, password: str = "", *,
                     with closing(objects._Engine(document, config.dpi, config.threshold,
                                                  _processing(project, config), project.output.workers,
                                                  crop_candidates=crop_candidates)) as engine:
-                        for index in selected:
-                            checkpoint()
-                            original: Image.Image | None = None
-                            try:
-                                if review.preview_dir:
-                                    pix = document[index].get_pixmap(dpi=100, alpha=False)
-                                    original = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-                                records[index] = engine.page(index, overrides.get(index))
-                                if original is not None:
-                                    annotations[index] = regions._annotation(original, records[index])
-                            finally:
-                                if original is not None:
-                                    original.close()
+                        for index, boxes in engine.pages(selected, overrides, checkpoint=checkpoint,
+                                                         annotations=annotations if review.preview_dir else None):
+                            records[index] = boxes
                             completed += 1
                             send({"kind": "progress", "done": completed, "total": project.page_count,
                                   "stage": f"Processed page {index + 1}"})
@@ -303,6 +293,7 @@ class Worker:
                        overwrite=request.get("overwrite") is True, private=not one_page)
         if not one_page:
             return {"kind": "binarized", "path": str(output), "source_stamp": source_identity(source_stat),
+                    "suffix": project.output_suffix(),
                     "before_bytes": source_stat.st_size, "after_bytes": output.stat().st_size}
         return {"kind": "exported", "path": str(output), "one_page": True,
                 "source_replaced": replace_source and output.resolve() == project.source.resolve(),

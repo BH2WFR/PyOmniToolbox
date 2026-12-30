@@ -1,7 +1,7 @@
 """Optimize PDF image samples, embedded font programs and non-image streams."""
 
 from collections import Counter, defaultdict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 import hashlib
 import math
@@ -11,11 +11,12 @@ from PIL import Image
 import pymupdf
 from pymupdf import mupdf
 from pypdf.errors import PdfReadError
+from utils import Pdf
 
 from ..common.image_stream import ImageStream, jpeg_bytes
 from ..common.pdf_images import placement_dpi
 from ..common.task_control import TaskControl
-from .encoding import resized_stream
+from .encoding import prepare_resize
 from .inline import collect_inline, write_inline
 from .samples import DepthOptions, KeepImage, Layout, Size
 
@@ -230,19 +231,64 @@ def compress_object_metadata(document: pymupdf.Document, control: TaskControl) -
 
 def _candidate(document: pymupdf.Document, xref: int, size: Size, quality: int, bits: int,
                *, dither: bool = False, grayscale: bool = False) -> ImageStream:
-    stream = resized_stream(document, xref, size, quality, bits, dither=dither, grayscale=grayscale)
-    length = document.xref_get_key(xref, "Length")
-    old_size = int(length[1]) if length[0] == "int" else len(document.xref_stream_raw(xref) or b"")
-    if len(stream.data) >= old_size or stream.size >= old_size + ImageStream.filter_size(
-            document.xref_get_key(xref, "Filter")[1], document.xref_get_key(xref, "DecodeParms")[1]):
+    encode = prepare_resize(document, xref, size, quality, bits, dither=dither, grayscale=grayscale)
+    stream = encode()
+    if not _smaller(document, xref, stream):
         raise KeepImage("No image size reduction")
     return stream
+
+
+def _smaller(document: pymupdf.Document, xref: int, stream: ImageStream) -> bool:
+    length = document.xref_get_key(xref, "Length")
+    old_size = int(length[1]) if length[0] == "int" else len(document.xref_stream_raw(xref) or b"")
+    return len(stream.data) < old_size and stream.size < old_size + ImageStream.filter_size(
+        document.xref_get_key(xref, "Filter")[1], document.xref_get_key(xref, "DecodeParms")[1])
 
 
 def _install(document: pymupdf.Document, xref: int, stream: ImageStream, size: Size) -> None:
     stream.write(document, xref)
     document.xref_set_key(xref, "Width", str(size[0]))
     document.xref_set_key(xref, "Height", str(size[1]))
+
+
+def prepare_image_copy(document: pymupdf.Document, xref: int, size: Size,
+                       *, quality: int) -> Callable[[], ImageStream | None] | None:
+    """Detach a multilevel resize for a worker, skipping masks and unsupported layouts."""
+    keys = set(document.xref_get_keys(xref))
+    if keys - IMAGE_KEYS - {"OC"} or keys.intersection(("SMask", "Mask", "Matte")):
+        return None
+    obj = mupdf.pdf_load_object(mupdf.pdf_document_from_fz_document(document.this), xref)
+    get = mupdf.pdf_dict_gets
+    bits = mupdf.pdf_to_int(get(obj, "BitsPerComponent"))
+    if bits == 1 or mupdf.pdf_to_bool(get(obj, "ImageMask")) or mupdf.pdf_to_int(get(obj, "SMaskInData")):
+        return None
+    native = mupdf.pdf_to_int(get(obj, "Width")), mupdf.pdf_to_int(get(obj, "Height"))
+    if size == native or not (0 < size[0] <= native[0] and 0 < size[1] <= native[1]):
+        return None
+    try:
+        resize = prepare_resize(document, xref, size, quality, bits)
+    except (ValueError, RuntimeError, OSError, OverflowError, PdfReadError, mupdf.FzErrorBase):
+        return None
+
+    def encode() -> ImageStream | None:
+        try:
+            return resize()
+        except (ValueError, RuntimeError, OSError, OverflowError, PdfReadError):
+            return None
+
+    return encode
+
+
+def install_image_copy(document: pymupdf.Document, xref: int, size: Size, stream: ImageStream | None,
+                       target: int | None = None) -> int:
+    """Publish a smaller stream on the PDF thread or reuse the original reference."""
+    if stream is None or not _smaller(document, xref, stream):
+        return xref
+    if target is None:
+        target = Pdf.new_object(document)
+    document.update_object(target, document.xref_object(xref))
+    _install(document, target, stream, size)
+    return target
 
 
 def _native(document: pymupdf.Document, xref: int, obj: mupdf.PdfObj, size: Size, quality: int,

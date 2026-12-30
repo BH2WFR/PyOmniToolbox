@@ -16,9 +16,9 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFormLayout, QFrame,
-    QGroupBox, QHBoxLayout, QLabel, QScrollArea,
-    QSizePolicy, QSlider, QSpacerItem, QTabWidget,
-    QVBoxLayout, QWidget)
+    QGroupBox, QHBoxLayout, QLabel, QPushButton,
+    QRadioButton, QScrollArea, QSizePolicy, QSlider,
+    QSpacerItem, QTabWidget, QVBoxLayout, QWidget)
 
 from utils.qt_widgets import (NoWheelComboBox, NoWheelDoubleSpinBox, NoWheelSpinBox)
 
@@ -27,6 +27,40 @@ class Ui_SettingsPanel(object):
         if not SettingsPanel.objectName():
             SettingsPanel.setObjectName(u"SettingsPanel")
         SettingsPanel.resize(384, 609)
+        self.panel_layout = QVBoxLayout(SettingsPanel)
+        self.panel_layout.setSpacing(5)
+        self.panel_layout.setObjectName(u"panel_layout")
+        self.panel_layout.setContentsMargins(0, 0, 0, 0)
+        self.mode_row = QWidget(SettingsPanel)
+        self.mode_row.setObjectName(u"mode_row")
+        self.mode_layout = QHBoxLayout(self.mode_row)
+        self.mode_layout.setObjectName(u"mode_layout")
+        self.mode_layout.setContentsMargins(0, 0, 0, 0)
+        self.operation_label = QLabel(self.mode_row)
+        self.operation_label.setObjectName(u"operation_label")
+
+        self.mode_layout.addWidget(self.operation_label)
+
+        self.binarize_editor = QRadioButton(self.mode_row)
+        self.binarize_editor.setObjectName(u"binarize_editor")
+        self.binarize_editor.setChecked(True)
+
+        self.mode_layout.addWidget(self.binarize_editor)
+
+        self.recompress_editor = QRadioButton(self.mode_row)
+        self.recompress_editor.setObjectName(u"recompress_editor")
+
+        self.mode_layout.addWidget(self.recompress_editor)
+
+        self.mode_stretch = QSpacerItem(0, 0, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+
+        self.mode_layout.addItem(self.mode_stretch)
+
+
+        self.panel_layout.addWidget(self.mode_row)
+
+        self.tabs = QTabWidget(SettingsPanel)
+        self.tabs.setObjectName(u"tabs")
         self.text_scroll = QScrollArea()
         self.text_scroll.setObjectName(u"text_scroll")
         self.text_scroll.setWidgetResizable(True)
@@ -74,25 +108,10 @@ class Ui_SettingsPanel(object):
 
         self.dpi_form.setWidget(2, QFormLayout.FieldRole, self.supersampling_editor)
 
-        self.bitonal_only_editor = QCheckBox(self.dpi_group)
-        self.bitonal_only_editor.setObjectName(u"bitonal_only_editor")
-
-        self.dpi_form.setWidget(3, QFormLayout.SpanningRole, self.bitonal_only_editor)
-
-        self.ink_coverage_label = QLabel(self.dpi_group)
-        self.ink_coverage_label.setObjectName(u"ink_coverage_label")
-
-        self.dpi_form.setWidget(4, QFormLayout.LabelRole, self.ink_coverage_label)
-
-        self.ink_coverage_editor = NoWheelSpinBox(self.dpi_group)
-        self.ink_coverage_editor.setObjectName(u"ink_coverage_editor")
-
-        self.dpi_form.setWidget(4, QFormLayout.FieldRole, self.ink_coverage_editor)
-
         self.smart_crop_editor = QCheckBox(self.dpi_group)
         self.smart_crop_editor.setObjectName(u"smart_crop_editor")
 
-        self.dpi_form.setWidget(5, QFormLayout.SpanningRole, self.smart_crop_editor)
+        self.dpi_form.setWidget(3, QFormLayout.SpanningRole, self.smart_crop_editor)
 
 
         self.text_layout.addWidget(self.dpi_group)
@@ -280,7 +299,184 @@ class Ui_SettingsPanel(object):
         self.text_layout.addItem(self.text_stretch)
 
         self.text_scroll.setWidget(self.text_page)
-        SettingsPanel.addTab(self.text_scroll, "")
+        self.tabs.addTab(self.text_scroll, "")
+        self.recompress_scroll = QScrollArea()
+        self.recompress_scroll.setObjectName(u"recompress_scroll")
+        self.recompress_scroll.setWidgetResizable(True)
+        self.recompress_page = QWidget()
+        self.recompress_page.setObjectName(u"recompress_page")
+        self.recompress_page.setGeometry(QRect(0, 0, 376, 578))
+        self.recompress_layout = QVBoxLayout(self.recompress_page)
+        self.recompress_layout.setSpacing(5)
+        self.recompress_layout.setObjectName(u"recompress_layout")
+        self.recompress_layout.setContentsMargins(4, 4, 4, 4)
+        self.bitonal_group = QGroupBox(self.recompress_page)
+        self.bitonal_group.setObjectName(u"bitonal_group")
+        self.bitonal_form = QFormLayout(self.bitonal_group)
+        self.bitonal_form.setObjectName(u"bitonal_form")
+        self.bitonal_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.bitonal_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        self.bitonal_form.setContentsMargins(7, 8, 7, 7)
+        self.recompress_dpi_label = QLabel(self.bitonal_group)
+        self.recompress_dpi_label.setObjectName(u"recompress_dpi_label")
+
+        self.bitonal_form.setWidget(0, QFormLayout.LabelRole, self.recompress_dpi_label)
+
+        self.recompress_dpi_editor = NoWheelSpinBox(self.bitonal_group)
+        self.recompress_dpi_editor.setObjectName(u"recompress_dpi_editor")
+
+        self.bitonal_form.setWidget(0, QFormLayout.FieldRole, self.recompress_dpi_editor)
+
+        self.ink_coverage_label = QLabel(self.bitonal_group)
+        self.ink_coverage_label.setObjectName(u"ink_coverage_label")
+
+        self.bitonal_form.setWidget(1, QFormLayout.LabelRole, self.ink_coverage_label)
+
+        self.ink_coverage_editor = NoWheelSpinBox(self.bitonal_group)
+        self.ink_coverage_editor.setObjectName(u"ink_coverage_editor")
+
+        self.bitonal_form.setWidget(1, QFormLayout.FieldRole, self.ink_coverage_editor)
+
+        self.recompress_smart_crop_editor = QCheckBox(self.bitonal_group)
+        self.recompress_smart_crop_editor.setObjectName(u"recompress_smart_crop_editor")
+
+        self.bitonal_form.setWidget(2, QFormLayout.SpanningRole, self.recompress_smart_crop_editor)
+
+
+        self.recompress_layout.addWidget(self.bitonal_group)
+
+        self.smooth_edges_editor = QGroupBox(self.recompress_page)
+        self.smooth_edges_editor.setObjectName(u"smooth_edges_editor")
+        self.smooth_edges_editor.setCheckable(True)
+        self.smoothing_form = QFormLayout(self.smooth_edges_editor)
+        self.smoothing_form.setObjectName(u"smoothing_form")
+        self.smoothing_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.smoothing_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        self.smoothing_form.setContentsMargins(7, 8, 7, 7)
+        self.edge_sigma_label = QLabel(self.smooth_edges_editor)
+        self.edge_sigma_label.setObjectName(u"edge_sigma_label")
+
+        self.smoothing_form.setWidget(0, QFormLayout.LabelRole, self.edge_sigma_label)
+
+        self.edge_sigma_editor = NoWheelDoubleSpinBox(self.smooth_edges_editor)
+        self.edge_sigma_editor.setObjectName(u"edge_sigma_editor")
+
+        self.smoothing_form.setWidget(0, QFormLayout.FieldRole, self.edge_sigma_editor)
+
+        self.edge_shift_label = QLabel(self.smooth_edges_editor)
+        self.edge_shift_label.setObjectName(u"edge_shift_label")
+
+        self.smoothing_form.setWidget(1, QFormLayout.LabelRole, self.edge_shift_label)
+
+        self.edge_shift_editor = NoWheelSpinBox(self.smooth_edges_editor)
+        self.edge_shift_editor.setObjectName(u"edge_shift_editor")
+
+        self.smoothing_form.setWidget(1, QFormLayout.FieldRole, self.edge_shift_editor)
+
+        self.edge_contrast_label = QLabel(self.smooth_edges_editor)
+        self.edge_contrast_label.setObjectName(u"edge_contrast_label")
+
+        self.smoothing_form.setWidget(2, QFormLayout.LabelRole, self.edge_contrast_label)
+
+        self.edge_contrast_editor = NoWheelSpinBox(self.smooth_edges_editor)
+        self.edge_contrast_editor.setObjectName(u"edge_contrast_editor")
+
+        self.smoothing_form.setWidget(2, QFormLayout.FieldRole, self.edge_contrast_editor)
+
+        self.edge_dominance_label = QLabel(self.smooth_edges_editor)
+        self.edge_dominance_label.setObjectName(u"edge_dominance_label")
+
+        self.smoothing_form.setWidget(3, QFormLayout.LabelRole, self.edge_dominance_label)
+
+        self.edge_dominance_editor = NoWheelSpinBox(self.smooth_edges_editor)
+        self.edge_dominance_editor.setObjectName(u"edge_dominance_editor")
+
+        self.smoothing_form.setWidget(3, QFormLayout.FieldRole, self.edge_dominance_editor)
+
+        self.reset_smoothing = QPushButton(self.smooth_edges_editor)
+        self.reset_smoothing.setObjectName(u"reset_smoothing")
+
+        self.smoothing_form.setWidget(4, QFormLayout.FieldRole, self.reset_smoothing)
+
+
+        self.recompress_layout.addWidget(self.smooth_edges_editor)
+
+        self.other_group = QGroupBox(self.recompress_page)
+        self.other_group.setObjectName(u"other_group")
+        self.other_form = QFormLayout(self.other_group)
+        self.other_form.setObjectName(u"other_form")
+        self.other_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.other_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        self.other_form.setContentsMargins(7, 8, 7, 7)
+        self.downsample_other_editor = QCheckBox(self.other_group)
+        self.downsample_other_editor.setObjectName(u"downsample_other_editor")
+
+        self.other_form.setWidget(0, QFormLayout.SpanningRole, self.downsample_other_editor)
+
+        self.other_dpi_label = QLabel(self.other_group)
+        self.other_dpi_label.setObjectName(u"other_dpi_label")
+
+        self.other_form.setWidget(1, QFormLayout.LabelRole, self.other_dpi_label)
+
+        self.other_dpi_editor = NoWheelSpinBox(self.other_group)
+        self.other_dpi_editor.setObjectName(u"other_dpi_editor")
+
+        self.other_form.setWidget(1, QFormLayout.FieldRole, self.other_dpi_editor)
+
+        self.other_jpeg_quality_label = QLabel(self.other_group)
+        self.other_jpeg_quality_label.setObjectName(u"other_jpeg_quality_label")
+
+        self.other_form.setWidget(2, QFormLayout.LabelRole, self.other_jpeg_quality_label)
+
+        self.other_jpeg_quality_editor = NoWheelSpinBox(self.other_group)
+        self.other_jpeg_quality_editor.setObjectName(u"other_jpeg_quality_editor")
+
+        self.other_form.setWidget(2, QFormLayout.FieldRole, self.other_jpeg_quality_editor)
+
+
+        self.recompress_layout.addWidget(self.other_group)
+
+        self.recompress_codec_group = QGroupBox(self.recompress_page)
+        self.recompress_codec_group.setObjectName(u"recompress_codec_group")
+        self.recompress_codec_form = QFormLayout(self.recompress_codec_group)
+        self.recompress_codec_form.setObjectName(u"recompress_codec_form")
+        self.recompress_codec_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.recompress_codec_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        self.recompress_codec_form.setContentsMargins(7, 8, 7, 7)
+        self.recompress_binary_codec_label = QLabel(self.recompress_codec_group)
+        self.recompress_binary_codec_label.setObjectName(u"recompress_binary_codec_label")
+
+        self.recompress_codec_form.setWidget(0, QFormLayout.LabelRole, self.recompress_binary_codec_label)
+
+        self.recompress_binary_codec_editor = NoWheelComboBox(self.recompress_codec_group)
+        self.recompress_binary_codec_editor.setObjectName(u"recompress_binary_codec_editor")
+
+        self.recompress_codec_form.setWidget(0, QFormLayout.FieldRole, self.recompress_binary_codec_editor)
+
+        self.recompress_flate_level_label = QLabel(self.recompress_codec_group)
+        self.recompress_flate_level_label.setObjectName(u"recompress_flate_level_label")
+
+        self.recompress_codec_form.setWidget(1, QFormLayout.LabelRole, self.recompress_flate_level_label)
+
+        self.recompress_flate_level_editor = NoWheelSpinBox(self.recompress_codec_group)
+        self.recompress_flate_level_editor.setObjectName(u"recompress_flate_level_editor")
+
+        self.recompress_codec_form.setWidget(1, QFormLayout.FieldRole, self.recompress_flate_level_editor)
+
+        self.recompress_try_jbig2_editor = QCheckBox(self.recompress_codec_group)
+        self.recompress_try_jbig2_editor.setObjectName(u"recompress_try_jbig2_editor")
+
+        self.recompress_codec_form.setWidget(2, QFormLayout.SpanningRole, self.recompress_try_jbig2_editor)
+
+
+        self.recompress_layout.addWidget(self.recompress_codec_group)
+
+        self.recompress_stretch = QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
+
+        self.recompress_layout.addItem(self.recompress_stretch)
+
+        self.recompress_scroll.setWidget(self.recompress_page)
+        self.tabs.addTab(self.recompress_scroll, "")
         self.special_scroll = QScrollArea()
         self.special_scroll.setObjectName(u"special_scroll")
         self.special_scroll.setWidgetResizable(True)
@@ -453,7 +649,7 @@ class Ui_SettingsPanel(object):
         self.special_layout.addItem(self.special_stretch)
 
         self.special_scroll.setWidget(self.special_page)
-        SettingsPanel.addTab(self.special_scroll, "")
+        self.tabs.addTab(self.special_scroll, "")
         self.images_scroll = QScrollArea()
         self.images_scroll.setObjectName(u"images_scroll")
         self.images_scroll.setWidgetResizable(True)
@@ -678,7 +874,7 @@ class Ui_SettingsPanel(object):
         self.images_layout.addItem(self.images_stretch)
 
         self.images_scroll.setWidget(self.images_page)
-        SettingsPanel.addTab(self.images_scroll, "")
+        self.tabs.addTab(self.images_scroll, "")
         self.cleanup_scroll = QScrollArea()
         self.cleanup_scroll.setObjectName(u"cleanup_scroll")
         self.cleanup_scroll.setWidgetResizable(True)
@@ -761,23 +957,31 @@ class Ui_SettingsPanel(object):
         self.cleanup_layout.addItem(self.cleanup_stretch)
 
         self.cleanup_scroll.setWidget(self.cleanup_page)
-        SettingsPanel.addTab(self.cleanup_scroll, "")
+        self.tabs.addTab(self.cleanup_scroll, "")
+
+        self.panel_layout.addWidget(self.tabs)
+
+        self.panel_layout.setStretch(1, 1)
 
         self.retranslateUi(SettingsPanel)
 
-        SettingsPanel.setCurrentIndex(0)
+        self.tabs.setCurrentIndex(0)
 
 
         QMetaObject.connectSlotsByName(SettingsPanel)
     # setupUi
 
     def retranslateUi(self, SettingsPanel):
+        self.operation_label.setText(QCoreApplication.translate("SettingsPanel", u"Mode", None))
+        self.binarize_editor.setText(QCoreApplication.translate("SettingsPanel", u"Binarize", None))
+#if QT_CONFIG(tooltip)
+        self.binarize_editor.setToolTip(QCoreApplication.translate("SettingsPanel", u"Convert scanned text to black and white. Use the other tabs to adjust illustrations and clean up the page.", None))
+#endif // QT_CONFIG(tooltip)
+        self.recompress_editor.setText(QCoreApplication.translate("SettingsPanel", u"Recompress", None))
         self.dpi_group.setTitle(QCoreApplication.translate("SettingsPanel", u"Resolution", None))
         self.dpi_label.setText(QCoreApplication.translate("SettingsPanel", u"Target DPI", None))
         self.dpi_policy_label.setText(QCoreApplication.translate("SettingsPanel", u"Below target DPI", None))
         self.supersampling_label.setText(QCoreApplication.translate("SettingsPanel", u"Lanczos supersampling", None))
-        self.bitonal_only_editor.setText(QCoreApplication.translate("SettingsPanel", u"Recompress 1-bit only", None))
-        self.ink_coverage_label.setText(QCoreApplication.translate("SettingsPanel", u"Ink coverage", None))
         self.smart_crop_editor.setText(QCoreApplication.translate("SettingsPanel", u"Smart crop", None))
         self.mode_group.setTitle(QCoreApplication.translate("SettingsPanel", u"Binarization", None))
         self.mode_label.setText(QCoreApplication.translate("SettingsPanel", u"Method", None))
@@ -795,7 +999,30 @@ class Ui_SettingsPanel(object):
         self.sharpen_editor.setText(QCoreApplication.translate("SettingsPanel", u"Unsharp mask", None))
         self.sharpen_radius_label.setText(QCoreApplication.translate("SettingsPanel", u"Sharpen radius", None))
         self.sharpen_percent_label.setText(QCoreApplication.translate("SettingsPanel", u"Sharpen amount (%)", None))
-        SettingsPanel.setTabText(SettingsPanel.indexOf(self.text_scroll), QCoreApplication.translate("SettingsPanel", u"Text", None))
+        self.tabs.setTabText(self.tabs.indexOf(self.text_scroll), QCoreApplication.translate("SettingsPanel", u"Text", None))
+        self.bitonal_group.setTitle(QCoreApplication.translate("SettingsPanel", u"1-bit images", None))
+        self.recompress_dpi_label.setText(QCoreApplication.translate("SettingsPanel", u"Target DPI", None))
+        self.ink_coverage_label.setText(QCoreApplication.translate("SettingsPanel", u"Ink coverage", None))
+        self.recompress_smart_crop_editor.setText(QCoreApplication.translate("SettingsPanel", u"Smart crop", None))
+        self.smooth_edges_editor.setTitle(QCoreApplication.translate("SettingsPanel", u"Smooth text edges", None))
+        self.edge_sigma_label.setText(QCoreApplication.translate("SettingsPanel", u"Smoothing width", None))
+        self.edge_shift_label.setText(QCoreApplication.translate("SettingsPanel", u"Max. adjustment", None))
+        self.edge_contrast_label.setText(QCoreApplication.translate("SettingsPanel", u"Min. edge contrast", None))
+        self.edge_dominance_label.setText(QCoreApplication.translate("SettingsPanel", u"Axis preference", None))
+        self.reset_smoothing.setText(QCoreApplication.translate("SettingsPanel", u"Reset smoothing", None))
+#if QT_CONFIG(tooltip)
+        self.reset_smoothing.setToolTip(QCoreApplication.translate("SettingsPanel", u"Restore the four smoothing values for this profile. Keep the current ink coverage and DPI.", None))
+#endif // QT_CONFIG(tooltip)
+        self.other_group.setTitle(QCoreApplication.translate("SettingsPanel", u"Other images", None))
+        self.downsample_other_editor.setText(QCoreApplication.translate("SettingsPanel", u"Downsample non-1-bit images", None))
+        self.other_dpi_label.setText(QCoreApplication.translate("SettingsPanel", u"Other image DPI", None))
+        self.other_dpi_editor.setSpecialValueText(QCoreApplication.translate("SettingsPanel", u"Use target DPI", None))
+        self.other_jpeg_quality_label.setText(QCoreApplication.translate("SettingsPanel", u"JPEG quality", None))
+        self.recompress_codec_group.setTitle(QCoreApplication.translate("SettingsPanel", u"1-bit compression", None))
+        self.recompress_binary_codec_label.setText(QCoreApplication.translate("SettingsPanel", u"Method", None))
+        self.recompress_flate_level_label.setText(QCoreApplication.translate("SettingsPanel", u"Flate level (0\u20139)", None))
+        self.recompress_try_jbig2_editor.setText(QCoreApplication.translate("SettingsPanel", u"Try lossless JBIG2", None))
+        self.tabs.setTabText(self.tabs.indexOf(self.recompress_scroll), QCoreApplication.translate("SettingsPanel", u"Recompress", None))
         self.regions_clean_background_group.setTitle(QCoreApplication.translate("SettingsPanel", u"Shaded text", None))
         self.regions_clean_background_editor.setText(QCoreApplication.translate("SettingsPanel", u"Detect shaded text", None))
         self.regions_shaded_mode_label.setText(QCoreApplication.translate("SettingsPanel", u"Processing mode", None))
@@ -813,7 +1040,7 @@ class Ui_SettingsPanel(object):
         self.regions_color_text_white_point_label.setText(QCoreApplication.translate("SettingsPanel", u"Text crop white point", None))
         self.image_hint.setText(QCoreApplication.translate("SettingsPanel", u"Set 1-bit compression on the Text tab.\n"
 "Reduced-color text uses lossless Flate.", None))
-        SettingsPanel.setTabText(SettingsPanel.indexOf(self.special_scroll), QCoreApplication.translate("SettingsPanel", u"Special text", None))
+        self.tabs.setTabText(self.tabs.indexOf(self.special_scroll), QCoreApplication.translate("SettingsPanel", u"Special text", None))
         self.regions_enabled_group.setTitle(QCoreApplication.translate("SettingsPanel", u"Region detection", None))
         self.regions_enabled_editor.setText(QCoreApplication.translate("SettingsPanel", u"Protect illustrations automatically", None))
         self.regions_profile_label.setText(QCoreApplication.translate("SettingsPanel", u"Detection preset", None))
@@ -831,7 +1058,7 @@ class Ui_SettingsPanel(object):
         self.regions_whiten_group.setTitle(QCoreApplication.translate("SettingsPanel", u"Image background", None))
         self.regions_whiten_editor.setText(QCoreApplication.translate("SettingsPanel", u"Whiten image crop background", None))
         self.regions_white_point_label.setText(QCoreApplication.translate("SettingsPanel", u"Image crop white point", None))
-        SettingsPanel.setTabText(SettingsPanel.indexOf(self.images_scroll), QCoreApplication.translate("SettingsPanel", u"Images", None))
+        self.tabs.setTabText(self.tabs.indexOf(self.images_scroll), QCoreApplication.translate("SettingsPanel", u"Images", None))
         self.smooth_texture_editor.setText(QCoreApplication.translate("SettingsPanel", u"Smooth dense halftones", None))
         self.regions_denoise_group.setTitle(QCoreApplication.translate("SettingsPanel", u"Binary speck removal", None))
         self.regions_denoise_editor.setText(QCoreApplication.translate("SettingsPanel", u"Remove isolated binary specks", None))
@@ -839,7 +1066,7 @@ class Ui_SettingsPanel(object):
         self.regions_denoise_distance_label.setText(QCoreApplication.translate("SettingsPanel", u"Distance from other ink", None))
         self.vectors_group.setTitle(QCoreApplication.translate("SettingsPanel", u"Vector graphics", None))
         self.vectors_editor.setText(QCoreApplication.translate("SettingsPanel", u"Vector colors: non-white to black", None))
-        SettingsPanel.setTabText(SettingsPanel.indexOf(self.cleanup_scroll), QCoreApplication.translate("SettingsPanel", u"Cleanup", None))
+        self.tabs.setTabText(self.tabs.indexOf(self.cleanup_scroll), QCoreApplication.translate("SettingsPanel", u"Cleanup", None))
         pass
     # retranslateUi
 

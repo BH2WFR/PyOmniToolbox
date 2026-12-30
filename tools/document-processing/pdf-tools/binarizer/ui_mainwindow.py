@@ -188,7 +188,7 @@ class Ui_BinarizeWindow(object):
         ___qtreewidgetitem = self.profile_list.headerItem()
         ___qtreewidgetitem.setText(1, QCoreApplication.translate("BinarizeWindow", u"Pages", None));
         ___qtreewidgetitem.setText(0, QCoreApplication.translate("BinarizeWindow", u"Profile", None));
-        self.binarize_button.setText(QCoreApplication.translate("BinarizeWindow", u"Binarize entire PDF", None))
+        self.binarize_button.setText(QCoreApplication.translate("BinarizeWindow", u"Process entire PDF", None))
 #if QT_CONFIG(tooltip)
         self.binarize_button.setToolTip(QCoreApplication.translate("BinarizeWindow", u"Process the original PDF using the current page profiles. Save the result separately.", None))
 #endif // QT_CONFIG(tooltip)

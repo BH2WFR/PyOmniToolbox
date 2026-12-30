@@ -2,6 +2,7 @@
 
 from base64 import a85encode
 from binascii import hexlify
+from collections.abc import Callable
 from io import BytesIO
 import zlib
 
@@ -188,9 +189,13 @@ def _encode(name: str, params: DictionaryObject, data: bytes, layout: Layout,
     raise KeepImage("No matching filter encoder")
 
 
-def resized_stream(doc: pymupdf.Document, xref: int, size: Size, quality: int,
-                   bits: int, *, dither: bool = False, grayscale: bool = False) -> ImageStream:
-    """Stage one image without changing the image, its masks or any shared parameters."""
+def prepare_resize(doc: pymupdf.Document, xref: int, size: Size, quality: int,
+                   bits: int, *, dither: bool = False, grayscale: bool = False) -> Callable[[], ImageStream]:
+    """Read PDF data now and return a single-use resize operation.
+
+    Multilevel images use detached sample bytes and local filter dictionaries.
+    Binary fax and JBIG2 encoders require execution on the PDF thread.
+    """
     native = mupdf.pdf_document_from_fz_document(doc.this)
     obj = mupdf.pdf_load_object(native, xref)
     filters = doc.xref_get_key(xref, "Filter")[1]
@@ -207,7 +212,8 @@ def resized_stream(doc: pymupdf.Document, xref: int, size: Size, quality: int,
     if bits == 0 and names != ["/JPXDecode"]:
         raise KeepImage("Unsupported JPEG 2000 filter chain")
     if names == ["/JPXDecode"]:
-        return ImageStream(_jpx(doc, xref, obj, size), filters, original)
+        stream = ImageStream(_jpx(doc, xref, obj, size), filters, original)
+        return lambda: stream
     layout = Layout.read(obj)
     if layout.bits != bits and any(name not in _BYTE_FILTERS for name in names):
         raise KeepImage("Codec cannot store the selected bit depth")
@@ -215,15 +221,19 @@ def resized_stream(doc: pymupdf.Document, xref: int, size: Size, quality: int,
     raw = doc.xref_stream(xref)
     if not raw:
         raise KeepImage("No decoded samples")
-    if grayscale:
-        raw = Image.frombytes("RGB", layout.size, raw).convert("L").tobytes()
-        layout = Layout(layout.size, 8, 1, False)
-    data = layout.resize(raw, size, bits, dither)
-    for index in reversed(range(len(names))):
-        data = _encode(names[index], params[index], data, layout, size, bits, quality, index == len(names) - 1)
-    if any("/Columns" in item for item in params):
-        if isinstance(chain, ArrayObject):
-            original = serialize(ArrayObject(item or NullObject() for item in params))
-        else:
-            original = serialize(params[0])
-    return ImageStream(data, filters, original)
+    array = isinstance(chain, ArrayObject)
+
+    def encode() -> ImageStream:
+        source, samples = layout, raw
+        if grayscale:
+            samples = Image.frombytes("RGB", layout.size, samples).convert("L").tobytes()
+            source = Layout(layout.size, 8, 1, False)
+        data = source.resize(samples, size, bits, dither)
+        for index in reversed(range(len(names))):
+            data = _encode(names[index], params[index], data, source, size, bits, quality, index == len(names) - 1)
+        updated = original
+        if any("/Columns" in item for item in params):
+            updated = serialize(ArrayObject(item or NullObject() for item in params) if array else params[0])
+        return ImageStream(data, filters, updated)
+
+    return encode

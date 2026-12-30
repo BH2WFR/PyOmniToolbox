@@ -124,7 +124,7 @@ class Ui_OutputTab(object):
 
     def retranslateUi(self, OutputTab):
         self.export_group.setTitle(QCoreApplication.translate("OutputTab", u"Export", None))
-        self.workers_label.setText(QCoreApplication.translate("OutputTab", u"Image encoders", None))
+        self.workers_label.setText(QCoreApplication.translate("OutputTab", u"Images processed at once", None))
         self.open_saved_preview.setText(QCoreApplication.translate("OutputTab", u"Open saved page in external viewer", None))
         self.review_group.setTitle(QCoreApplication.translate("OutputTab", u"Optional region review files", None))
         self.save_regions.setText(QCoreApplication.translate("OutputTab", u"Export region JSON", None))
@@ -132,7 +132,7 @@ class Ui_OutputTab(object):
         self.region_path_label.setText(QCoreApplication.translate("OutputTab", u"Region input", None))
         self.browse_regions.setText(QCoreApplication.translate("OutputTab", u"Browse regions...", None))
         self.clear_regions.setText(QCoreApplication.translate("OutputTab", u"Clear", None))
-        self.output_note.setText(QCoreApplication.translate("OutputTab", u"Binarize entire PDF applies these settings to all included pages. Save PDF writes the result and optional review files to the selected folder.", None))
+        self.output_note.setText(QCoreApplication.translate("OutputTab", u"Process entire PDF applies these settings to all included pages. Save PDF writes the result and optional review files to the selected folder.", None))
         pass
     # retranslateUi
 

@@ -149,7 +149,7 @@
      <item>
       <widget class="QPushButton" name="binarize_button">
        <property name="text">
-        <string>Binarize entire PDF</string>
+        <string>Process entire PDF</string>
        </property>
        <property name="toolTip">
         <string>Process the original PDF using the current page profiles. Save the result separately.</string>
@@ -302,7 +302,7 @@
   </customwidget>
   <customwidget>
    <class>SettingsPanel</class>
-   <extends>QTabWidget</extends>
+   <extends>QWidget</extends>
    <header>.panel</header>
   </customwidget>
  </customwidgets>

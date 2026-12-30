@@ -9,6 +9,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
+import cv2
 import numpy as np
 from PIL import Image, ImageDraw, features
 import pymupdf
@@ -132,7 +133,7 @@ class ObjectPipelineTests(unittest.TestCase):
             page.insert_text((10, 40), "OCR text", render_mode=3)
             page.draw_rect((10, 20, 90, 25), fill=(1, 0, 0))
             content = page.read_contents()
-            config = engine_settings._Processing(bitonal_only=True, supersampling=4, vectors=True)
+            config = engine_settings._Processing(recompress=True, supersampling=4, vectors=True)
             with contextlib.closing(objects._Engine(doc, 72, 180, config, 1)) as engine:
                 engine.page(0)
             self.assertEqual(doc[0].read_contents(), content)
@@ -143,15 +144,146 @@ class ObjectPipelineTests(unittest.TestCase):
             for name, source in (("Color", palette), ("Gray", gray), ("Mask", mask)):
                 self.assertEqual(images[name][0], source)
 
+    def test_optional_downsampling_preserves_native_samples_and_source(self) -> None:
+        rng = np.random.default_rng(126)
+        for bits, space, channels in ((2, "/DeviceGray", 1), (4, "/DeviceGray", 1), (8, "/DeviceRGB", 3),
+                                      (16, "/DeviceGray", 1), (4, "[/Indexed /DeviceRGB 1 <ff000000ff00>]", 1)):
+            with self.subTest(bits=bits, space=space), pymupdf.open() as doc:
+                data = rng.bytes(96 * 64 * channels * bits // 8)
+                if space.startswith("["):
+                    data = bytes(value & 0x11 for value in data)
+                source = Pdf.new_object(doc, f"<< /Subtype /Image /Width 96 /Height 64 "
+                                        f"/BitsPerComponent {bits} /ColorSpace {space} >>", data)
+                page = doc.new_page(width=144, height=144)
+                doc.xref_set_key(page.xref, "Resources", f"<< /XObject << /Pic {source} 0 R >> >>")
+                page.set_contents(Pdf.new_object(doc, data=b"q 24 0 0 16 0 0 cm /Pic Do Q"))
+                page.insert_text((10, 42), "Hidden OCR", render_mode=3)
+                content = page.read_contents()
+                config = engine_settings._Processing(recompress=True, downsample_other=True, other_dpi=144)
+                with contextlib.closing(objects._Engine(doc, 72, 180, config, 1)) as engine:
+                    engine.page(0)
+                    result = doc[0].get_images()[0]
+                    self.assertEqual(result[2:5], (48, 32, bits))
+                    self.assertNotEqual(result[0], source)
+                    self.assertEqual(engine._image(source, pymupdf.Matrix(24, 16)), result[0])
+                    self.assertEqual(engine._image(source, pymupdf.Matrix(48, 32)), source)
+                self.assertEqual(doc.xref_get_key(source, "ColorSpace"), doc.xref_get_key(result[0], "ColorSpace"))
+                self.assertEqual(doc.xref_stream(source), data)
+                self.assertEqual(doc[0].read_contents(), content)
+                self.assertIn("Hidden OCR", doc[0].get_text())
+                self.assertEqual(len(doc.xref_stream(result[0])), len(data) // 4)
+
+    def test_recompress_other_uses_target_dpi_and_skips_masks_and_larger_streams(self) -> None:
+        with pymupdf.open() as doc:
+            doc.new_page()
+            source = Pdf.new_object(doc, "<< /Subtype /Image /Width 96 /Height 64 /BitsPerComponent 8 "
+                                    "/ColorSpace /DeviceGray /Decode [1 0] >>", np.random.default_rng(1).bytes(96 * 64))
+            config = engine_settings._Processing(recompress=True, downsample_other=True)
+            matrix = pymupdf.Matrix(24, 16)
+            with contextlib.closing(objects._Engine(doc, 72, 180, config, 1)) as engine:
+                target = engine._image(source, matrix)
+                self.assertNotEqual(target, source)
+                self.assertEqual(objects._native_size(doc, target), (24, 16))
+                self.assertEqual(doc.xref_get_key(target, "Decode")[1], "[1 0]")
+                masked = Pdf.new_object(doc, doc.xref_object(source), doc.xref_stream(source))
+                doc.xref_set_key(masked, "SMask", f"{source} 0 R")
+                self.assertEqual(engine._image(masked, matrix), masked)
+                rgb = Pdf.new_object(doc, "<< /Subtype /Image /Width 96 /Height 64 /BitsPerComponent 8 "
+                                     "/ColorSpace /DeviceRGB >>", bytes(96 * 64 * 3))
+                with patch("personal_pdf_tools.compressor.engine.prepare_resize",
+                           return_value=lambda: objects.ImageStream(bytes(96 * 64 * 3), "/FlateDecode")):
+                    self.assertEqual(engine._image(rgb, matrix), rgb)
+
     def test_bitonal_coverage_and_identity_at_native_resolution(self) -> None:
         samples = np.array([[0, 255, 255, 0], [0, 255, 255, 255]], dtype=np.uint8)
         for coverage, expected in ((25, [0, 0]), (50, [0, 255]), (51, [255, 255])):
             with (self.subTest(coverage=coverage),
-                  raster._reduce_bitonal(samples, (2, 1), coverage) as reduced):
+                  raster._reduce_bitonal(samples, (2, 1), engine_settings._Processing(ink_coverage=coverage)) as reduced):
                 self.assertEqual(reduced.mode, "1")
                 self.assertEqual(list(reduced.convert("L").tobytes()), expected)
-        with raster._reduce_bitonal(samples, (4, 2), 99) as same:
+        with raster._reduce_bitonal(samples, (4, 2), engine_settings._Processing(ink_coverage=99)) as same:
             self.assertEqual(same.convert("L").tobytes(), samples.tobytes())
+
+    def test_smooth_reduction_removes_teeth_but_keeps_hairlines_and_dots(self) -> None:
+        samples = np.full((52, 64), 255, np.uint8)
+        samples[8:16, 6:58] = 0
+        samples[6:8, 10:54:4] = 0  # alternating half-covered protrusions
+        samples[24, 6:58] = 0
+        samples[32:48, 6] = 0
+        for row in range(8):
+            samples[32 + 2 * row, 12 + 2 * row:14 + 2 * row] = 0
+        samples[40, 36:38] = 0
+        for source, coverage in ((samples, 50), (255 - samples, 51)):
+            settings = engine_settings._Processing(ink_coverage=coverage)
+            with (self.subTest(coverage=coverage),
+                  raster._reduce_bitonal(source, (32, 26), replace(settings, smooth_edges=False)) as plain,
+                  raster._reduce_bitonal(source, (32, 26), settings) as smooth):
+                self.assertEqual(smooth.mode, "1")
+                expected = np.array(plain)
+                self.assertEqual(np.count_nonzero(expected[3] != expected[0]), 11)
+                expected[3] = expected[0]
+                np.testing.assert_array_equal(np.asarray(smooth), expected)
+
+    def test_smoothing_preserves_stroke_connections_and_enclosed_white_spaces(self) -> None:
+        # Dense short strokes with mixed edge pixels, tiny holes and narrow gaps.
+        rng = np.random.default_rng(133)
+        ink = rng.integers(0, 2, (120, 160), dtype=np.uint8) * 255
+        samples = cv2.dilate(ink, np.ones((2, 2), np.uint8))
+        samples[::3] = ink[::3]
+        samples = np.hstack((samples, 255 - samples))
+        size = (169, 63)
+        changed = False
+        for coverage in (35, 45, 50, 55, 65):
+            settings = engine_settings._Processing(ink_coverage=coverage)
+            with (self.subTest(coverage=coverage),
+                  raster._reduce_bitonal(samples, size, replace(settings, smooth_edges=False)) as area,
+                  raster._reduce_bitonal(samples, size, settings) as smooth):
+                plain, filtered = np.array(area, np.uint8), np.array(smooth, np.uint8)
+                changed |= not np.array_equal(plain, filtered)
+                for color in (0, 1):
+                    for neighbors in (4, 8):
+                        before = cv2.connectedComponents((plain == color).astype(np.uint8), connectivity=neighbors)
+                        after = cv2.connectedComponents((filtered == color).astype(np.uint8), connectivity=neighbors)
+                        self.assertEqual(before[0], after[0])
+                        # Every original component has exactly one surviving counterpart.
+                        common = (plain == color) & (filtered == color)
+                        pairs = np.stack((before[1][common], after[1][common]), axis=1)
+                        self.assertEqual(len(np.unique(pairs, axis=0)), before[0] - 1)
+        self.assertTrue(changed)
+
+    def test_higher_coverage_never_adds_ink_when_smoothing(self) -> None:
+        samples = np.random.default_rng(126).integers(0, 2, (83, 97), dtype=np.uint8) * 255
+        paper = np.zeros((45, 52), dtype=np.bool_)
+        for coverage in range(1, 100):
+            settings = engine_settings._Processing(ink_coverage=coverage)
+            with raster._reduce_bitonal(samples, (52, 45), settings) as reduced:
+                current = np.array(reduced)
+                self.assertFalse(np.any(paper & ~current), f"Added ink at {coverage}%")
+                paper = current
+
+    def test_smoothing_parameters_change_only_reduced_smoothed_pixels(self) -> None:
+        samples = np.random.default_rng(133).integers(0, 2, (240, 316), dtype=np.uint8) * 255
+        size = (165, 127)
+        defaults = engine_settings._Processing()
+        with (raster._reduce_bitonal(samples, size) as normal,
+              raster._reduce_bitonal(samples, size, replace(defaults, smooth_edges=False)) as plain):
+            for option in ({"edge_sigma": 0.45}, {"edge_shift": 5}, {"edge_contrast": 220}, {"edge_dominance": 210}):
+                setting = replace(defaults, **option)
+                with (self.subTest(option=option), raster._reduce_bitonal(samples, size, setting) as adjusted,
+                      raster._reduce_bitonal(samples, size, replace(setting, smooth_edges=False)) as off,
+                      raster._reduce_bitonal(samples, samples.shape[::-1], setting) as native):
+                    self.assertEqual(adjusted.mode, "1")
+                    self.assertNotEqual(adjusted.tobytes(), normal.tobytes())
+                    self.assertEqual(off.tobytes(), plain.tobytes())
+                    self.assertEqual(native.convert("L").tobytes(), samples.tobytes())
+
+    def test_smooth_reduction_has_no_strip_seams(self) -> None:
+        samples = np.random.default_rng(126).integers(0, 2, (301, 249), dtype=np.uint8) * 255
+        size = (105, 133)
+        with raster._reduce_bitonal(samples, size) as whole:
+            with (patch.object(raster, "_EDGE_STRIP_PIXELS", size[0] * 11),
+                  raster._reduce_bitonal(samples, size) as strips):
+                self.assertEqual(whole.tobytes(), strips.tobytes())
 
     def test_vector_default_preserves_colors_and_text_only_pages_have_no_image(self) -> None:
         with pymupdf.open() as document:
@@ -510,6 +642,73 @@ class ObjectPipelineTests(unittest.TestCase):
                     self.assertEqual(result.xref_get_key(image[0], "Filter")[1] == "/JBIG2Decode", valid)
                     self.assertEqual(pymupdf.Pixmap(result, image[0]).samples, expected)
 
+    def test_two_single_image_pages_run_together_in_each_mode(self) -> None:
+        from personal_pdf_tools.compressor.samples import Layout
+
+        for mode, module, function in (("ordinary", raster, "_encode_page"),
+                                        ("bitonal", raster, "_reduce_bitonal"),
+                                        ("gray", Layout, "resize")):
+            with self.subTest(mode=mode), pymupdf.open() as doc:
+                rendezvous = threading.Barrier(2, timeout=5)
+                original = getattr(module, function)
+                seen: set[int] = set()
+
+                def concurrent(*args: object, **kwargs: object) -> object:
+                    seen.add(threading.get_ident())
+                    rendezvous.wait()
+                    return original(*args, **kwargs)
+
+                bits = 1 if mode == "bitonal" else 8
+                for n in range(2):
+                    page = doc.new_page(width=120 + 60 * n, height=150)
+                    data = np.random.default_rng(n).bytes(96 * 64 * bits // 8)
+                    image = Pdf.new_object(doc, f"<< /Subtype /Image /Width 96 /Height 64 "
+                                           f"/BitsPerComponent {bits} /ColorSpace /DeviceGray >>", data)
+                    doc.xref_set_key(page.xref, "Resources", f"<< /XObject << /P {image} 0 R >> >>")
+                    page.set_contents(Pdf.new_object(doc, data=b"q 48 0 0 32 0 0 cm /P Do Q"))
+                config = engine_settings._Processing(recompress=mode != "ordinary", downsample_other=True)
+                with (contextlib.closing(objects._Engine(doc, 72, 180, config, 2)) as engine,
+                      patch.object(module, function, new=concurrent)):
+                    self.assertEqual(list(engine.pages([1, 0], {})), [(1, ()), (0, ())])
+                    self.assertFalse(engine.pending)
+                    self.assertEqual(engine.queued_bytes, 0)
+                self.assertEqual(len(seen), 2)
+                self.assertNotIn(threading.get_ident(), seen)
+                for page in doc:
+                    self.assertEqual(page.get_images()[0][2:5], (48, 32, 8 if mode == "gray" else 1))
+
+    def test_cross_page_cache_maps_regions_to_each_page_without_reencoding(self) -> None:
+        with pymupdf.open() as doc:
+            shared = 0
+            for width in (90, 180):
+                page = doc.new_page(width=width, height=120)
+                shared = page.insert_image((0, 0, 80, 60), xref=shared, stream=None if shared else image_bytes())
+            region = engine_settings.regions._Region((0, 0, 1, 1), codec=engine_settings.regions._Codec.FLATE)
+            config = engine_settings._Processing()
+            with (contextlib.closing(objects._Engine(doc, 72, 180, config, 2)) as engine,
+                  patch.object(raster.regions, "_resolve", return_value=(region,)) as resolve):
+                boxes = [items[0].rect for _, items in engine.pages([0, 1], {})]
+            self.assertEqual(resolve.call_count, 1)
+            self.assertAlmostEqual(boxes[0][2], 80 / 90)
+            self.assertAlmostEqual(boxes[1][2], 80 / 180)
+
+    def test_parallel_resize_fallback_reuses_unprocessed_image_reference(self) -> None:
+        with pymupdf.open() as doc:
+            source = Pdf.new_object(doc, "<< /Subtype /Image /Width 96 /Height 64 /BitsPerComponent 8 "
+                                    "/ColorSpace /DeviceGray >>", bytes(96 * 64))
+            for _ in range(3):
+                page = doc.new_page(width=100, height=100)
+                doc.xref_set_key(page.xref, "Resources", f"<< /XObject << /Pic {source} 0 R >> >>")
+                page.set_contents(Pdf.new_object(doc, data=b"q 24 0 0 16 0 0 cm /Pic Do Q"))
+            config = engine_settings._Processing(recompress=True, downsample_other=True)
+            original = [Pdf.page_resources(page) for page in doc]
+            with (contextlib.closing(objects._Engine(doc, 72, 180, config, 2)) as engine,
+                  patch.object(objects, "prepare_image_copy", return_value=lambda: None) as prepare):
+                self.assertEqual(list(engine.pages([0, 1], {})), [(0, ()), (1, ())])
+            self.assertEqual(prepare.call_count, 1)
+            self.assertEqual([page.get_images()[0][0] for page in doc], [source] * 3)
+            self.assertEqual([Pdf.page_resources(page) for page in doc], original)
+
     def test_bounded_workers_release_buffers_on_cancellation(self) -> None:
         self.make_mixed()
         with pymupdf.open(self.source) as document:
@@ -585,7 +784,7 @@ class ObjectPipelineTests(unittest.TestCase):
 
         for dpi, expected, distinct in ((300, [(400, 600)] * 4, 1),
                                         (72, [(200, 300), (200, 300), (100, 150), (220, 330)], 3)):
-            config = engine_settings._Processing(bitonal_only=True, smart_crop=True)
+            config = engine_settings._Processing(recompress=True, smart_crop=True)
             output = self.folder / f"spread-{dpi}.pdf"
             with (self.subTest(dpi=dpi), contextlib.redirect_stdout(io.StringIO()),
                   patch.object(raster, "_encode_page", wraps=raster._encode_page) as encode):
@@ -613,7 +812,7 @@ class ObjectPipelineTests(unittest.TestCase):
 
     def test_smart_crop_keeps_rotated_page_pixels_text_and_offset(self) -> None:
         data = np.random.default_rng(2).integers(0, 256, 8000, dtype=np.uint8).tobytes()
-        config = engine_settings._Processing(bitonal_only=True, smart_crop=True)
+        config = engine_settings._Processing(recompress=True, smart_crop=True)
         for rotation in (0, 90, 180, 270):
             with self.subTest(rotation=rotation), pymupdf.open() as doc:
                 scan = Pdf.new_object(doc, "<< /Type /XObject /Subtype /Image /Width 320 /Height 200 "
@@ -677,7 +876,7 @@ class ObjectPipelineTests(unittest.TestCase):
             doc.update_stream(scan, data, compress=False)
             doc.xref_set_key(page.xref, "Resources", f"<< /XObject << /Scan {scan} 0 R >> >>")
             page.set_contents(Pdf.new_object(doc, data=b"q 320 0 0 200 0 0 cm /Scan Do Q"))
-            config = engine_settings._Processing(bitonal_only=True)
+            config = engine_settings._Processing(recompress=True)
             with contextlib.closing(objects._Engine(doc, 72, 180, config, 1)) as engine:
                 engine.page(0)
             Pdf.save_new(doc, self.target)
@@ -694,7 +893,7 @@ class ObjectPipelineTests(unittest.TestCase):
                                   "/ColorSpace /DeviceGray /BitsPerComponent 1 >>", b"\xff" * 8000)
             doc.xref_set_key(page.xref, "Resources", f"<< /XObject << /Scan {scan} 0 R >> >>")
             page.set_contents(Pdf.new_object(doc, data=b"q 320 0 0 200 0 0 cm /Scan Do Q"))
-            config = engine_settings._Processing(smart_crop=True, bitonal_only=True)
+            config = engine_settings._Processing(smart_crop=True, recompress=True)
             with contextlib.closing(objects._Engine(doc, 72, 180, config, 1)) as engine:
                 engine.page(0)
                 self.assertEqual(engine.cropped, 0)
