@@ -2,7 +2,6 @@
 
 from collections.abc import Callable
 from pathlib import Path
-import tempfile
 from typing import cast
 
 from utils import *
@@ -45,8 +44,8 @@ def run(request: dict[str, Json], progress: Callable[[dict[str, Json]], None]) -
             other_changes = compress_non_images and compress_object_metadata(doc, control)
             if not (result.rewritten or result.merged or other_changes):
                 return skipped
-            with tempfile.TemporaryDirectory(prefix=".pdf-compressor-", dir=output.parent) as folder:
-                staged = Path(folder) / "result.pdf"
+            with Paths.staging_directory(output.parent, "pdf-compressor") as folder:
+                staged = folder / "result.pdf"
                 progress({"kind": "progress", "stage": "Writing PDF…", "indeterminate": True})
                 Pdf.save_new(doc, staged, compact=False, deflate=False)
                 control.checkpoint()

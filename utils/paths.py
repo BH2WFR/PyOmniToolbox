@@ -1,16 +1,64 @@
-"""Filesystem path classification, naming, and resolution helpers."""
+"""Filesystem paths, naming, resolution and output creation."""
 
 import glob
 import os
 import re
+import shutil
 import stat
 import sys
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
+from uuid import uuid4
+
+from .config import _ConfigUser
 
 
 class Paths:
+    @staticmethod
+    def set_output_owner(fd: int) -> None:
+        """Give a newly created output to the sudo invoker, retaining its group."""
+        if sys.platform != "win32" and (user := _ConfigUser.sudo_invoker()) is not None:
+            os.fchown(fd, user.uid, -1)
+
+    @staticmethod
+    def output_opener(path: str, flags: int) -> int:
+        """Open a final output for built-in open(..., opener=Paths.output_opener).
+
+        Use normal file creation permissions. Under sudo, give the invoking
+        user ownership only of files created by this call.
+        """
+        if sys.platform == "win32" or not flags & os.O_CREAT or os.geteuid() != 0:
+            return os.open(path, flags, 0o666)
+        try:
+            fd = os.open(path, flags | os.O_EXCL, 0o666)
+        except FileExistsError:
+            if flags & os.O_EXCL:
+                raise
+            return os.open(path, flags & ~os.O_CREAT)
+        try:
+            Paths.set_output_owner(fd)
+            return fd
+        except BaseException:
+            os.close(fd)
+            raise
+
+    @staticmethod
+    @contextmanager
+    def staging_directory(parent: Path, prefix: str) -> Iterator[Path]:
+        """Stage results beside their destination and remove leftovers on exit.
+
+        Use a normal directory so Windows inherits the parent's access rules.
+        A rename on the same volume keeps the staged object's permissions.
+        """
+        stage = parent / f".{prefix}-{uuid4().hex}"
+        stage.mkdir(mode=0o777 if os.name == "nt" else 0o700)
+        try:
+            yield stage
+        finally:
+            shutil.rmtree(stage)
+
     @staticmethod
     def entry_comparison_keys(
         paths: Iterable[str], *, cancelled: Callable[[], bool] | None = None,

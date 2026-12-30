@@ -33,8 +33,9 @@ not read. Progress is in lines and disabled unless requested and stderr is a TTY
 adds a newline per row and writes UTF-8 without BOM using LF endings. The parent
 must exist. Source paths, symlinks and hard-link aliases cannot be overwritten.
 An existing output raises `FileExistsError` unless replacement was authorized
-with `overwrite=True`. A temporary sibling file is fully written before
-replacement; errors and cancellation remove the temporary file and preserve the
+with `overwrite=True`. The writer uses [ordinary output permissions](runtime.md#ownership-and-invariants)
+in a staging directory beside the destination. It finishes writing before
+replacement. Errors and cancellation remove the temporary file and preserve the
 previous destination. Without overwrite, an atomic hard link publishes the
 file without replacing an output created concurrently (the filesystem must
 support hard links).

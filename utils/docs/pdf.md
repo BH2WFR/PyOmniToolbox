@@ -52,7 +52,10 @@ By default, saving final output through `Pdf.save_new()` removes encryption, per
 restrictions and PDF/A identification while retaining unrelated metadata.
 Preserve the source and use exclusive output creation by default. Explicitly
 authorized replacement stages the result before publication; failures retain
-the previous output. Ghostscript compression stages unprotected input privately
+the previous output. The writer and desktop workers use the shared
+[output and staging helpers](runtime.md#ownership-and-invariants) so a
+replacement has the same creation permissions as a new PDF in that folder.
+Ghostscript compression stages unprotected input privately
 and publishes the validated result through the same save helper.
 
 The metadata editor can pass `preserve_pdfa=True` to keep the current XMP

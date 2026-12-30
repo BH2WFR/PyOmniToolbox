@@ -6,7 +6,7 @@ from typing import cast
 
 from PIL import Image
 from PySide6 import QtCore, QtGui, QtWidgets
-from utils import Console, System, Llm
+from utils import Console, System, Llm, Paths
 from utils.qt_button_icons import ButtonIcon
 from utils.qt_clipboard import clipboard_file_paths
 from utils.qt_file_drops import FileDropFilter
@@ -709,7 +709,8 @@ class ImageWindow(LlmWindow[JobRunner], Ui_ImageWindow):
         path = choose_save_file(self, "Save recognized text", Path(filename), filters, kind="ocr-text")
         if path:
             try:
-                Path(path).write_text(self._all_text(), encoding="utf-8")
+                with open(path, "w", encoding="utf-8", opener=Paths.output_opener) as stream:
+                    stream.write(self._all_text())
             except OSError as exc:
                 self.status.setText(str(exc))
 

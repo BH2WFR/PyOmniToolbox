@@ -2,7 +2,6 @@
 
 from collections.abc import Callable
 from pathlib import Path
-import tempfile
 import time
 from typing import TYPE_CHECKING
 
@@ -47,14 +46,14 @@ class TaskControl:
     def save(self, document: "pymupdf.Document", output: Path, source: Path, *,
              compact: bool = True, overwrite: bool = False, preserve_pdfa: bool = False,
              protection: PdfProtection | None = None, deflate: bool = True) -> None:
-        """Save privately, check Stop after MuPDF returns, then publish safely."""
+        """Stage the result, check Stop after MuPDF returns, then publish safely."""
         if output.resolve() == source.resolve() or (output.exists() and output.samefile(source)):
             raise FileExistsError("The source PDF cannot be overwritten.")
         if output.exists() and not overwrite:
             raise FileExistsError(f"Output already exists: {output}")
         self.checkpoint()
-        with tempfile.TemporaryDirectory(prefix=".pdf-tools-", dir=output.parent) as directory:
-            staged = Path(directory) / "result.pdf"
+        with Paths.staging_directory(output.parent, "pdf-tools") as directory:
+            staged = directory / "result.pdf"
             self.progress({"kind": "progress", "stage": "Writing PDF..."})
             self.checkpoint()
             Pdf.save_new(document, staged, compact=compact, preserve_pdfa=preserve_pdfa,
@@ -70,7 +69,7 @@ def publish(staged: Path, output: Path, cancel: Path | None, overwrite: bool = F
     if overwrite:
         staged.replace(output)
         return
-    with output.open("xb") as destination:
+    with open(output, "xb", opener=Paths.output_opener) as destination:
         try:
             with staged.open("rb") as source:
                 while chunk := source.read(1024 * 1024):

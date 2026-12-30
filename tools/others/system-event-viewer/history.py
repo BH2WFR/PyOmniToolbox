@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 import sys
 import threading
+
+from utils import Paths
 from .models import (
     EventKind,
     MAX_EVENTS,
@@ -101,10 +103,12 @@ def export_events(path: Path, events: Iterable[PowerEvent], result: QueryResult)
                    "sources": [{"source": status.source, "state": status.state.value,
                                 "message": status.message, "count": status.count} for status in result.statuses],
                    "events": rows}
-        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        text = json.dumps(payload, ensure_ascii=False, indent=2)
+        with open(path, "w", encoding="utf-8", opener=Paths.output_opener) as stream:
+            stream.write(text)
     elif path.suffix.lower() == ".csv":
         columns = ["time", "event", "summary", "source", "session", "boot_id", "record_id"]
-        with path.open("w", encoding="utf-8", newline="") as stream:
+        with open(path, "w", encoding="utf-8", newline="", opener=Paths.output_opener) as stream:
             writer = csv.DictWriter(stream, fieldnames=columns, extrasaction="ignore")
             writer.writeheader()
             for row in rows:

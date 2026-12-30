@@ -4,7 +4,6 @@ from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 import re
-import tempfile
 from urllib.parse import urlsplit
 
 import httpx
@@ -121,8 +120,8 @@ def download(model: Model, control: TaskControl) -> Path:
     destination = model_path(model)
     destination.parent.mkdir(parents=True, exist_ok=True)
     control.checkpoint()
-    with tempfile.TemporaryDirectory(prefix=".download-", dir=destination.parent) as folder:
-        staged = Path(folder) / model.filename
+    with Paths.staging_directory(destination.parent, "download") as folder:
+        staged = folder / model.filename
         digest = hashlib.sha256()
         received = 0
         with httpx.stream("GET", model.url, follow_redirects=True, timeout=10.,
@@ -130,7 +129,7 @@ def download(model: Model, control: TaskControl) -> Path:
             response.raise_for_status()
             length = response.headers.get("content-length", "")
             total = int(length) if length.isdigit() else 0
-            with staged.open("wb") as stream:
+            with open(staged, "xb", opener=Paths.output_opener) as stream:
                 for chunk in response.iter_bytes(64 * 1024):
                     control.checkpoint()
                     stream.write(chunk)

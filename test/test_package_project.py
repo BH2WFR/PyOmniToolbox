@@ -145,7 +145,7 @@ class ReleaseTests(unittest.TestCase):
             with (
                 patch.multiple(builder, RUNTIME=runtime, REQUIREMENTS=requirements),
                 patch.object(builder.subprocess, "run") as run,
-                patch.object(builder, "staging_directory") as stage,
+                patch.object(builder.Paths, "staging_directory") as stage,
                 patch.object(sys, "executable", str(python)),
                 patch.dict(sys.modules, {"distlib.scripts": None}),
                 patch.object(builder, "check_runtime") as verify,
@@ -232,7 +232,7 @@ class ReleaseTests(unittest.TestCase):
             parent = Path(folder)
             reference = parent / "reference"
             reference.mkdir()
-            with builder.staging_directory(parent, "archive") as stage:
+            with builder.Paths.staging_directory(parent, "archive") as stage:
                 expected = subprocess.check_output(["icacls", "."], cwd=reference)
                 self.assertEqual(subprocess.check_output(["icacls", "."], cwd=stage), expected)
 

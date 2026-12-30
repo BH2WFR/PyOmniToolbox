@@ -14,6 +14,8 @@ from typing import IO, BinaryIO
 import numpy as np
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QThread, Signal
 
+from utils import Paths
+
 
 DTYPES = {"s16le": "<i2", "s32le": "<i4", "f32le": "<f4", "u8": "u1"}
 HIDDEN_PROCESS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -64,7 +66,7 @@ class Target:
     def open(self) -> BinaryIO:
         """Only truncate the same, unmodified file that the user approved."""
         if self.previous is None:
-            return self.path.open("xb")
+            return open(self.path, "xb", opener=Paths.output_opener)
         stream = self.path.open("r+b")
         try:
             current = os.fstat(stream.fileno())

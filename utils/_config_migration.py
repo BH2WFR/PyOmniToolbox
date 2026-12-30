@@ -15,7 +15,13 @@ def copy_if_missing(source: Path, destination: Path) -> bool:
     """
     if os.path.lexists(destination) or not source.is_dir():
         return False
-    with TemporaryDirectory(dir=destination.parent, prefix=f".{destination.name}-") as staging:
+    if __package__:
+        from .paths import Paths
+        workspace = Paths.staging_directory(destination.parent, destination.name)
+    else:
+        # The isolated POSIX sudo worker has only the standard library.
+        workspace = TemporaryDirectory(dir=destination.parent, prefix=f".{destination.name}-")
+    with workspace as staging:
         staged = Path(staging) / "settings"
         shutil.copytree(source, staged)
         # Another launcher or a standalone tool may have initialized settings.

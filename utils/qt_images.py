@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from .paths import Paths
+
 if TYPE_CHECKING:
     from PIL.Image import Image
 
@@ -39,6 +41,7 @@ def save_png(image: QtGui.QImage, path: str | Path) -> None:
     output = QtCore.QSaveFile(str(path))
     if not output.open(QtCore.QIODevice.OpenModeFlag.WriteOnly):
         raise OSError(output.errorString())
+    Paths.set_output_owner(output.handle())
     writer = QtGui.QImageWriter(output, b"PNG")
     if not writer.write(image):
         output.cancelWriting()

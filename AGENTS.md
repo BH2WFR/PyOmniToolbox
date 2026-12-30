@@ -96,11 +96,19 @@ conda run -n base python pyomni.py <name> [args...]
   same change, covering the affected API, behavior and important internal reuse
   boundaries. Keep [utils/README.md](utils/README.md) aligned with module
   ownership and public exports; API details belong in those docs, not here.
-- Use `ConfigStore` for user settings and its directory resolver for per-user configuration paths.
-  Do not introduce custom environment variables or script-local configuration
-  I/O. Encrypted-value keys belong to the consuming module. Document settings
-  and supported native variables in
+- On every platform, settings, lock files and final outputs must remain readable
+  and writable by the invoking user without elevation after creation, migration
+  or replacement, including when the tool runs elevated.
+- **Settings**. Use [`ConfigStore`](utils/docs/config.md) for all settings I/O
+  and locking, and `ConfigStore.directory()` for per-user configuration paths.
+  Keep encryption keys in the consuming module. Do not add custom environment
+  variables. Document settings and supported native variables in
   [Environmental_Variables.md](Environmental_Variables.md).
+- **Outputs**. Preserve the destination folder's normal permissions for all
+  accounts. Reuse shared writers or `open(..., opener=Paths.output_opener)`.
+  For atomic replacement, write inside `Paths.staging_directory(target.parent, prefix)`
+  before renaming into place. Reserve private temporary directories for scratch
+  data. See [output permissions](utils/docs/runtime.md#ownership-and-invariants).
 - On Linux and macOS, elevated scripts must resolve reads and writes of
   home-relative user files, including configuration, against the invoking
   user's home directory (under `sudo`, look up `SUDO_UID` in the OS account database).
@@ -432,6 +440,10 @@ Distinguish privileges for individual actions from elevation at startup.
 
 ## Verification
 
+- For callers using the shared settings and output helpers, check usage and
+  run ordinary targeted tests without requesting elevation. Reserve elevated
+  write and unelevated read/write checks for changes to permission handling,
+  reported access failures or explicit user requests.
 - Run the smallest relevant check after behavior changes: entry `--help`,
   targeted tests under `test/`, or an import check. For example:
   `conda run -n base python -m unittest discover -s test -p "test_input*.py"`.

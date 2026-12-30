@@ -5,8 +5,8 @@ from contextlib import redirect_stdout
 import json
 from pathlib import Path
 import sys
-import tempfile
 
+from utils import Paths
 from .protocol import Json, REPLACE_SOURCE, source_identity
 from .task_control import Cancelled, TaskControl, publish
 
@@ -22,8 +22,8 @@ def save_draft(request: Message, control: TaskControl) -> Message:
     if output.exists() and (output.samefile(source) or output.samefile(draft)):
         raise FileExistsError("Choose a separate output or confirm source replacement.")
     if request.get("overwrite") is True:
-        with tempfile.TemporaryDirectory(prefix=".pdf-tools-", dir=output.parent) as folder:
-            staged = Path(folder) / "result.pdf"
+        with Paths.staging_directory(output.parent, "pdf-tools") as folder:
+            staged = folder / "result.pdf"
             publish(draft, staged, control.cancel, checkpoint=control.checkpoint)
             publish(staged, output, control.cancel, overwrite=True, checkpoint=control.checkpoint)
     else:
@@ -41,8 +41,8 @@ def run_output(request: Message, run: Callable[[Message], Message],
     identity = source_identity(source.stat())
     if not target.samefile(source):
         raise ValueError("The selected file changed. Choose the destination again.")
-    with tempfile.TemporaryDirectory(prefix=".pdf-replace-", dir=target.parent) as directory:
-        staged = Path(directory) / "result.pdf"
+    with Paths.staging_directory(target.parent, "pdf-replace") as directory:
+        staged = directory / "result.pdf"
         reply = run({**request, "output": str(staged), "overwrite": False})
         if reply.get("kind") != "exported":
             return reply

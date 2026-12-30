@@ -21,7 +21,7 @@ from numpy.typing import NDArray
 from PIL import Image, ImageDraw, ImageEnhance
 import pymupdf
 
-from utils import Pdf
+from utils import Paths, Pdf
 from ..common.image_stream import ImageStream, encode_bitonal
 from ..common.quantization import ordered_values as _ordered_values, pack_rows as _pack
 from . import chromatic, jbig2, shaded
@@ -1151,6 +1151,6 @@ def _write_config(path: Path, source: Path, page_count: int, pages: dict[int, tu
                    if region.shaded_mode else {}),
                 **({"color_text": region.color_text.value} if region.color_text else {})} for region in regions]
                 for index, regions in sorted(pages.items())}}
-    with path.open("x", encoding="utf-8", newline="\n") as stream:
+    with open(path, "x", encoding="utf-8", newline="\n", opener=Paths.output_opener) as stream:
         json.dump(data, stream, indent=2, allow_nan=False)
         stream.write("\n")

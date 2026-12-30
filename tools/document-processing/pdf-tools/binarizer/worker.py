@@ -5,7 +5,6 @@ from dataclasses import replace
 import json
 from pathlib import Path
 import sys
-import tempfile
 from typing import Callable, cast
 
 from PIL import Image
@@ -142,8 +141,8 @@ def export_project(project: Project, output: Path, password: str = "", *,
     checkpoint = TaskControl(cancel, pause, send).checkpoint
     checkpoint()
     # ── stage the PDF before publishing a new destination ──
-    with tempfile.TemporaryDirectory(prefix=".pdf-tools-", dir=output.parent) as directory:
-        staged = Path(directory) / "result.pdf"
+    with Paths.staging_directory(output.parent, "pdf-tools") as directory:
+        staged = directory / "result.pdf"
         if one_page:
             document, boxes = _preview_document(project, password)
             with document:

@@ -168,7 +168,7 @@ Import these functions explicitly from `utils.qt_images`.
 | --- | --- |
 | Convert Pillow pixels for Qt | `qimage_from_pillow(image)` accepts RGB and RGBA, preserves alpha and returns a detached QImage. The caller chooses frame, orientation and color conversion before calling. |
 | Copy an image | `copy_image_to_clipboard(image)` copies a QImage to the system clipboard on the GUI thread. |
-| Save a PNG | `save_png(image, path)` accepts a QImage and a string or Path destination. It commits the encoded PNG atomically and raises `OSError` on failure, preserving an existing file. |
+| Save a PNG | `save_png(image, path)` accepts a QImage and a string or Path destination. It commits the encoded PNG atomically and raises `OSError` on failure, preserving an existing file. Under sudo, `Paths.set_output_owner()` assigns the new Qt save file to the invoking user before commit. |
 
 The calling tool chooses the image or crop, prompts for a path, remembers the
 directory and presents errors. Formula typesetting belongs to the formula preview.

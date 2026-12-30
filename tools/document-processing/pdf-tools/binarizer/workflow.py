@@ -78,7 +78,8 @@ def _publish_region_files(
         if settings.preview_dir:
             settings.preview_dir.mkdir(exist_ok=False)
             for index, png in sorted(annotations.items()):
-                with (settings.preview_dir / f"page-{index + 1:04d}.png").open("xb") as stream:
+                path = settings.preview_dir / f"page-{index + 1:04d}.png"
+                with open(path, "xb", opener=Paths.output_opener) as stream:
                     stream.write(png)
             print(f"{FLGreen}Region annotations saved to:{CRst} {FGray}{settings.preview_dir}{CRst}")
     except OSError as exc:
@@ -198,7 +199,7 @@ def _binarize_pdf(
 
             # ── publish only after conversion succeeds ──────
             total_bytes = completed_pdf.stat().st_size
-            with output_path.open("xb") as destination:
+            with open(output_path, "xb", opener=Paths.output_opener) as destination:
                 try:
                     with completed_pdf.open("rb") as source, tqdm(
                         total=total_bytes, desc="Copying output", unit="B",

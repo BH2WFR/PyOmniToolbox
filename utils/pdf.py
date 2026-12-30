@@ -10,13 +10,13 @@ from dataclasses import dataclass, field
 import math
 import os
 from pathlib import Path
-import tempfile
 from typing import TYPE_CHECKING, BinaryIO, Iterator, Sequence
 from xml.dom import minidom
 from xml.parsers.expat import ExpatError
 
 from .ansi import FLRed, CRst
 from .input import Input
+from .paths import Paths
 
 if TYPE_CHECKING:
     import pymupdf
@@ -728,13 +728,13 @@ class Pdf:
             if document.name and (Path(document.name).resolve() == path.resolve()
                     or path.exists() and Path(document.name).exists() and os.path.samefile(document.name, path)):
                 raise ValueError("The source PDF cannot be overwritten.")
-            with tempfile.TemporaryDirectory(prefix=".pdf-save-", dir=path.parent) as directory:
-                staged = Path(directory) / "result.pdf"
+            with Paths.staging_directory(path.parent, "pdf-save") as directory:
+                staged = directory / "result.pdf"
                 Pdf.save_new(document, staged, compact=compact, preserve_pdfa=preserve_pdfa,
                              protection=protection, deflate=deflate)
                 os.replace(staged, path)
             return
-        with path.open("xb") as destination:
+        with open(path, "xb", opener=Paths.output_opener) as destination:
             try:
                 if not preserve_pdfa:
                     Pdf.remove_pdfa_identification(document)

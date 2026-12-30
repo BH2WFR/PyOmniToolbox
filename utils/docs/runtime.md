@@ -27,6 +27,9 @@ Implementation: [environment.py](../environment.py), [system.py](../system.py), 
 | Expand typed or pasted path patterns | `Paths.expand_input_patterns(paths)` yields existing literal names first, expands variables and globs, and keeps unmatched patterns for reporting. Run it in a worker for GUI inputs. Pass native file selections directly to their consumer. |
 | Compare entries in a source list | `Paths.entry_comparison_keys(paths, cancelled=...)` pairs each normalized absolute path with a comparison key. On POSIX it resolves each distinct parent once per call and keeps the final name, including a symlink or hard-link name. On Windows it uses native case normalization. Run it in a worker and keep the first input spelling for display and operations. |
 | Locate downloaded resource packs | `Paths.dependencies_directory() -> Path` returns `deps/` under the source project root or beside a standalone executable. Callers select the resource subdirectory and create it when writing. |
+| Create an output file | `open(path, "xb", opener=Paths.output_opener)` uses normal file permissions. Text modes and authorized overwrite modes also work. Under sudo, only newly created files pass to the invoking user. |
+| Stage a result for rename or replacement | `with Paths.staging_directory(parent, prefix) as stage:` yields a unique directory under the destination parent and removes leftovers on exit. Use a short filename prefix. |
+| Set ownership for a native writer | `Paths.set_output_owner(fd)` gives a newly created file to the sudo invoker by open descriptor. Use only with a fresh output such as a Qt save file, never an existing input. |
 | Suggest an edited document name | `Paths.document_output(source, suffix, *, extension=None, directory=None, reserved=(), check_existing=True)` uses the source folder and extension by default. It reuses a matching operation suffix and tries the unnumbered name, then `_2`, `_3`, etc. Pass a collection of reserved batch paths. Set `check_existing=False` only when a later conflict dialog handles occupied files. |
 | Fit a single filename component | `Paths.fit_filename(stem, tail, *, byte_limit=None, encoding=None)` shortens only the stem, preserving whole characters and the supplied tail. Defaults to 255 UTF-16 units on Windows and 255 filesystem-encoded bytes on POSIX. Raises if the tail alone exceeds the budget. |
 | Suggest an unused filename | `Paths.available_path(path, start=1, limit=10000) -> Path`; retains a free path or tries `stem_1.ext`, `stem_2.ext`, etc.; does not reserve it, so writers must still check collisions |
@@ -54,6 +57,14 @@ Implementation: [environment.py](../environment.py), [system.py](../system.py), 
 | Wait for macOS direct-capture approval | `System.wait_for_macos_screen_capture_approval(capture_probe)` |
 
 ## Ownership and invariants
+
+Windows keeps access rules across same-volume renames. The staging helper
+uses ordinary directory creation there so output files inherit the destination
+folder's rules for all accounts. Keep scratch files that will never be moved
+into place in private temporary directories. On POSIX the staging directory
+is private. Output files use the normal creation mode subject to the umask
+and default ACL. Under sudo, Paths reuses the account lookup in
+[`config.py`](../config.py) and retains the file's group.
 
 The macOS permission methods delegate native checks to
 [`macos_permissions`](macos_permissions.md). GUI tools handle deferred privacy

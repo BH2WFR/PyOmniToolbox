@@ -2,16 +2,13 @@
 """Assemble the working tree and a shared, native-platform CPython installation."""
 
 from collections.abc import Iterator
-from contextlib import contextmanager
 import hashlib
 import os
 import platform
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tarfile
-from uuid import uuid4
 import zipfile
 
 from utils import *
@@ -68,17 +65,6 @@ def runtime_missing() -> bool:
     return not RUNTIME.exists() or (RUNTIME.is_dir() and not any(RUNTIME.iterdir()))
 
 
-@contextmanager
-def staging_directory(parent: Path, prefix: str) -> Iterator[Path]:
-    """Stage beside the destination so published files inherit its normal permissions."""
-    stage = parent / f".{prefix}-{uuid4().hex}"
-    stage.mkdir()
-    try:
-        yield stage
-    finally:
-        shutil.rmtree(stage)
-
-
 def check_runtime(directory: Path) -> None:
     """Check installed dependency metadata and run the launcher with this Python."""
     python = interpreter(directory)
@@ -121,7 +107,7 @@ def prepare_runtime(refresh: bool) -> None:
         return
 
     RUNTIME.parent.mkdir(exist_ok=True)
-    with staging_directory(RUNTIME.parent, "runtime") as stage:
+    with Paths.staging_directory(RUNTIME.parent, "runtime") as stage:
         subprocess.run(["uv", "python", "install", "--no-bin", "--no-registry",
                         "--install-dir", stage, PYTHON_VERSION], check=True)
         # uv may add a minor-version symlink or Windows junction beside the installation.
@@ -190,7 +176,7 @@ def write_archive(with_resources: bool) -> Path:
     """Stream files into a temporary archive, then publish the completed archive."""
     windows = os.name == "nt"
     filename = f"PyOmniToolbox-{TARGET}" + (".zip" if windows else ".tar.gz")
-    with staging_directory(BUILD, "archive") as stage:
+    with Paths.staging_directory(BUILD, "archive") as stage:
         archive = stage / filename
         if windows:
             with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=1, strict_timestamps=False) as out:
@@ -200,7 +186,8 @@ def write_archive(with_resources: bool) -> Path:
                     _validate_archive_target(path)
                     out.write(path, path.relative_to(ROOT))
         else:
-            with tarfile.open(archive, "w:gz", compresslevel=1) as tar:
+            with (open(archive, "xb", opener=Paths.output_opener) as stream,
+                  tarfile.open(archive, "w:gz", fileobj=stream, compresslevel=1) as tar):
                 for path in release_files(with_resources):
                     if path.is_symlink():
                         if path.readlink().is_absolute():

@@ -24,6 +24,12 @@ decrypted values or commit user configuration.
 Both launchers call `initialize_launcher_settings()` in `launcher/catalog.py`
 before reading overrides or creating configuration files.
 
+On Windows, new settings, lock files and replacements inherit the user
+directory's access rules. Legacy migration uses `Paths.staging_directory()`
+under the configuration parent so the copied tree keeps those rules when
+renamed. An existing destination is left untouched. The isolated POSIX
+migration worker runs as the invoking user with the standard library alone.
+
 On macOS and Linux, `directory()` resolves a nonzero `SUDO_UID` through the
 system account database when the process runs as root. Named stores read,
 create and replace user settings with the invoking account's permissions.

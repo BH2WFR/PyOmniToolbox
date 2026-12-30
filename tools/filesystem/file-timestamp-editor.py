@@ -354,7 +354,7 @@ def main() -> int:
                 "openedTime": _format_dt(node.timeInfo.openedTime, isFormatZZZ)
             }
         try:
-            with open(backupPath, "w", encoding="utf-8") as f:
+            with open(backupPath, "w", encoding="utf-8", opener=Paths.output_opener) as f:
                 json.dump(backupData, f, ensure_ascii=False, indent=4)
             print(f"{FLGreen}File times backed up successfully to: {backupPath}{CRst}")
             return True

@@ -7,7 +7,8 @@ import os
 from pathlib import Path
 import re
 import sys
-import tempfile
+
+from .paths import Paths
 
 
 class RimeFormat(StrEnum):
@@ -168,13 +169,9 @@ class Rime:
                 raise ValueError("Output must differ from every input file.")
         if path.exists() and not overwrite:
             raise FileExistsError(f"Output already exists: {path}")
-        temporary: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="w", encoding="utf-8", newline="\n", dir=path.parent,
-                prefix=f".{path.name}.", suffix=".tmp", delete=False,
-            ) as stream:
-                temporary = Path(stream.name)
+        with Paths.staging_directory(path.parent, "rime") as folder:
+            temporary = folder / "rows.tmp"
+            with open(temporary, "x", encoding="utf-8", newline="\n", opener=Paths.output_opener) as stream:
                 for row in rows:
                     stream.write(row + "\n")
             if overwrite:
@@ -182,6 +179,3 @@ class Rime:
             else:
                 # Linking fails if a competing process created the destination.
                 os.link(temporary, path)
-        finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
