@@ -141,19 +141,23 @@ conda run -n base python pyomni.py <name> [args...]
   `Environment.check_commands()` with `CmdCheck` for external tools and give
   actionable hints for missing Python packages. Load optional integrations only
   when their feature is needed.
+- On macOS, prefer direct execution and in-process authorization for GUI and
+  console tools. Avoid generating `.app` wrappers. Keep shortcuts opt-in.
+  Add a Swift helper only when the host cannot perform the operation or
+  request access itself. Follow the [shared helper rules](utils/docs/macos_permissions.md#swift-helpers)
+  for distribution, compilation, launch and shutdown.
 - Keep macOS permission requests and administrator dialogs in
   [utils.macos_permissions](utils/docs/macos_permissions.md). Console tools
   elevate in their terminal with `sudo` via `System.restart_elevated()`, even
   when launched from the GUI. For GUI elevation use `run_with_admin_dialog`
   to launch a worker for the selected action or a detached GUI child.
-  Use `run_automation` for Apple events. Request privacy access in the process
-  that uses the resource, independently of elevation. Where macOS requires a usage
-  description, declare it in that process's effective `Info.plist`
-  (e.g. `NSMicrophoneUsageDescription`). Verify direct and project launcher entry points.
-  Request access when the user invokes the feature and keep at most one request
-  pending per permission. On grant, resume only the original action if its
-  target is still selected and its window is open. On denial or an unresolved
-  result, return to idle and explain how to proceed without retrying automatically.
+  Use `run_automation` for Apple events. Verify direct and project launcher entry points.
+  Keep passive checks prompt-free. The process using a protected resource
+  declares any required usage strings and requests access on use, independently of elevation.
+  Keep at most one request pending per permission. On grant, resume only the
+  original action if its target is still selected and its window is open. On
+  denial or an unresolved result, return to idle and explain how to proceed
+  without retrying automatically.
 - A tool may require elevation on only some supported operating systems.
   Request elevation only on those platforms and use the caller's existing
   privileges elsewhere. When startup requires elevation, Python entries
@@ -243,9 +247,13 @@ can print `HELP` directly. Private implementation modules do not need a CLI.
   Tools that support editing and saving may prefix the title with `* ` while edits are unsaved.
 - Show GUI errors in tooltips or dialogs by default. If an error message appears
   inline, hide it or clear its text as soon as the error condition is resolved.
-- On macOS, include windows and dialogs that open pinned by default in App Exposé
-  using `utils.macos_windows.include_in_app_expose`. Exempt nonactivating overlays
-  that keep keyboard focus in another app, such as the typing panel, screen keyboard and screen masks.
+- Give every GUI tool its own [SVG application icon](utils/docs/qt.md#application-icons)
+  with a white outline and transparent background. Add it with the GUI entry
+  and reuse it in the tool and launcher.
+- On macOS, follow the [window and Dock rules](utils/docs/qt.md#macos-windows-and-dock)
+  per window. Include interactive windows and dialogs pinned by default in App Exposé
+  with `utils.macos_windows.include_in_app_expose`. Keep nonactivating overlays
+  out of App Exposé and preserve the other app's keyboard focus.
 - All GUI geometry in code, forms and styles must use logical units. Use native
   layouts and content size hints for text controls, including styled padding,
   borders and icons. Express necessary numeric dimensions in logical units.

@@ -38,11 +38,9 @@ Explicit command-line options override the relevant user configuration fields.
 No custom environment-variable fallback is retained. Native `PATH`, Conda,
 rclone, desktop and operating-system variables retain their existing meanings.
 
-On macOS, Auto Typer sets Qt's `QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM`
-while its panel is running so launching it preserves the target application's focus.
-When a tool needs a macOS privacy usage description, the shared launcher sets
-CPython's `__PYVENV_LAUNCHER__` for the replacement process to preserve its
-original Python environment.
+On macOS, Auto Typer and Screen Mask set Qt's
+`QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM` for their standalone overlay
+sessions. The shared context restores the previous value on exit.
 
 A redirect entry contains only `redirect: '/path/to/tasks.yaml'`. Relative paths
 resolve against each redirect file's directory. Missing targets, cycles, mixed

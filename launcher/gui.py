@@ -16,7 +16,7 @@ from utils.gui_colors import TextColor
 from utils.qt_styles import (
     fluorescent_highlight_format, on_theme_change, set_button_style, theme_text_color,
 )
-from utils.qt_widgets import monospace_ui_font, set_bold, set_compact_table_rows
+from utils.qt_widgets import monospace_ui_font, on_layout_metrics_change, set_bold, set_compact_table_rows
 from launcher.catalog import (
     CONFIG_FILE_NAME, Tool, _load_launcher_config, _resolve_additional_directories, discover_tools,
     initialize_launcher_settings,
@@ -152,6 +152,13 @@ class FilenameDelegate(QtWidgets.QStyledItemDelegate):
         self.patterns: tuple[re.Pattern[str], ...] = ()
         self.marker = fluorescent_highlight_format()
         self.search_pattern: re.Pattern[str] | None = None
+
+    def initStyleOption(self, option: QtWidgets.QStyleOptionViewItem,
+                        index: QtCore.QModelIndex | QtCore.QPersistentModelIndex) -> None:
+        """Reserve the view's icon space for all filenames, leaving folders unchanged."""
+        super().initStyleOption(option, index)
+        if index.column() != 0 or index.data(ENTRY_ROLE) is not None:
+            option.features |= QtWidgets.QStyleOptionViewItem.ViewItemFeature.HasDecoration
 
     @staticmethod
     def _ranges(name: str, visible: int, matches: list[tuple[int, int]],
@@ -321,6 +328,7 @@ class Launcher:
         self.terminal.setChecked(self.store.load().get("prefer-windows-terminal", True) is True)
         self.terminal.toggled.connect(self.save_terminal)
         for view in (self.tree, self.table):
+            on_layout_metrics_change(view, lambda target=view: self._fit_icons(target))
             view.itemSelectionChanged.connect(self.selection_changed)
             view.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
             view.customContextMenuRequested.connect(self.show_context_menu)
@@ -475,6 +483,12 @@ class Launcher:
             self.category_bar.set_categories(titles)
         self.tree.viewport().update()
 
+    @staticmethod
+    def _fit_icons(view: QtWidgets.QAbstractItemView) -> None:
+        """Fit the artwork to a single line without enlarging compact rows."""
+        side = view.fontMetrics().height()
+        view.setIconSize(QtCore.QSize(side, side))
+
     def _update_rows(self, entries: list[ToolRow], category_colors: dict[str, TextColor]) -> None:
         """Resize in one batch before the unchanged suffix and replace only changed rows."""
         old_end, new_end = len(self.entries), len(entries)
@@ -501,7 +515,9 @@ class Launcher:
                                             "[SUDO]" if tool.elevated else "")):
                 item = QtWidgets.QTableWidgetItem(value)
                 item.setToolTip(tooltip)
-                if column == 1 or (column == 3 and tool.elevated):
+                if column == 1 and (icon := entry.icon) is not None:
+                    item.setIcon(icon)
+                if column == 1 or (column in (2, 3) and value):
                     item.setFont(bold)
                 if tool.unavailable:
                     item.setFlags(QtCore.Qt.ItemFlag.NoItemFlags)
@@ -591,7 +607,6 @@ class Launcher:
                 continue
             self._cell(row, 0).setForeground(palette[self._category_colors[entry.category]])
             if tool.gui:
-                self._cell(row, 1).setForeground(gui)
                 self._cell(row, 2).setForeground(gui)
             if tool.elevated:
                 self._cell(row, 3).setForeground(elevated)

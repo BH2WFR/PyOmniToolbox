@@ -11,15 +11,44 @@ Implementations: [qt_widgets.py](../qt_widgets.py) and [qt_images.py](../qt_imag
 | Show an interactive tool window | `show_foreground_tool(widget)` shows or restores the window and requests keyboard focus. On macOS it makes a one-time activation request 100 ms after showing the window. Capture any source window or selection before calling it. |
 | Show a no-focus tool window | `show_nonactivating_tool(widget)` shows a configured tool window and preserves the typing target. It applies the native Windows nonactivation style before display and raises the panel on macOS. |
 | Raise a native Cocoa window | `utils.macos_windows.order_window_front(window, activate=...)` restores a minimized NSWindow and raises it. Use `True` for interactive windows and `False` for nonactivating panels. Both Qt helpers load PyObjC on demand on Cocoa. If it is unavailable, they use Qt to raise the window. |
-| Start a standalone macOS Qt overlay | Enter `utils.macos_windows.nonactivating_qt_session()` before creating QApplication and keep the context through the event loop so Qt startup also preserves the source application's focus. |
+| Start a standalone macOS Qt overlay | Enter `utils.macos_windows.nonactivating_qt_session()` before creating QApplication and keep the context through the event loop. Check [focus on first display](#macos-windows-and-dock). |
 | Include a pinned window in App Exposé | On the Cocoa platform, call `utils.macos_windows.include_in_app_expose(int(widget.winId()))` on the GUI thread after setting the window flags. It preserves the window level, focus and Spaces settings. App Exposé lists windows of the selected app, so another app’s nonactivating overlays are exempt. |
 | Show feedback near the mouse | `show_cursor_tooltip(text, duration_ms=..., parent=None)` displays a timed Qt tooltip at the current global cursor position and preserves keyboard focus. Import it from `utils.qt_widgets` and call it on the GUI thread. |
-| Set up a PySide6 tool | `configure_qt_application(application, style="Fusion")` applies the style, CJK fallback families and wheel guards. Pass a Fusion-based proxy style when the tool supplies one. |
+| Set up a PySide6 tool | `configure_qt_application(application, style="Fusion")` applies the entry's application icon, style, CJK fallback families and wheel guards. Pass a Fusion-based proxy style when the tool supplies one. |
 | Keep custom logical dimensions current | `on_layout_metrics_change(widget, refresh)` calls the no-argument callback immediately and coalesces font, style and screen changes until the widget has processed them. Use it for constraints such as a fixed number of visible rows. Let the layout and native size hints handle ordinary controls. |
 | Compact a large single-line text table | Call `set_compact_table_rows(table)` once during setup. It sets a uniform default row height from the view font, grid and native header minimum, and refreshes it on layout metric changes without querying model cells. For variable-sized content such as icons, wrapped text or custom delegates, use content-based sizing. |
 | Customize an editor or label font | `with_cjk_fallbacks(font) -> QFont` returns a copy with installed Chinese, Japanese and Korean fallbacks appended to the requested families. Size, weight and style hint are preserved. |
 | Use a monospaced UI font | `monospace_ui_font() -> QFont` uses the configured application size on macOS and the system fixed-font size on Windows and Linux. It prefers Consolas, then the platform fixed family, Menlo and DejaVu Sans Mono, with the shared regional glyph fallbacks. |
 | Qt inputs without wheel edits | Explicitly import `NoWheelComboBox`, `NoWheelSpinBox`, `NoWheelDoubleSpinBox`, `install_no_wheel_controls` from `utils.qt_widgets`; subclasses ignore wheel edits even with focus; idempotent `install_no_wheel_controls(application)` also protects native dialog editors without blocking popup-list scrolling |
+
+## macOS windows and Dock
+
+Choose the behavior for each window, including dialogs opened by an overlay.
+Use [macos_windows.py](../macos_windows.py) for Cocoa window handling.
+
+| Window | Behavior |
+| --- | --- |
+| Regular interactive window | Keep normal activation and App Exposé behavior. Use the tool name in the window title. |
+| Interactive window or dialog pinned at startup | Call `include_in_app_expose` after setting the window flags. Examples include Window Inspector with `--top` and Auto Typer's text editor. Apply it again if the native window is recreated. |
+| Nonactivating overlay | Preserve the other app's keyboard focus and omit the overlay from App Exposé. Auto Typer's typing panel and Screen Mask use `nonactivating_qt_session()`. Screen Keyboard uses AppKit's accessory activation policy and a nonactivating panel. Keep standalone overlays out of the Dock. |
+
+For a standalone Qt overlay, enter `nonactivating_qt_session()` before creating
+QApplication. Use its callback once to schedule the initial display, and keep
+the context open through `app.exec()`. The context retains the native host
+returned by the callback. It waits for AppKit to finish launching before
+queuing the display. A zero-delay Qt timer alone can run too early.
+
+For an AppKit overlay with its own event loop, call `accessory_application()`
+before creating windows. Both paths use `configure_overlay_panel(panel)` for
+nonactivating panels on all Spaces. Pass additional collection flags through
+`extra_behavior`. Use `order_window_front(panel, activate=False)` to raise the panel.
+
+Check keyboard focus in a separate app during first display, a second launch
+and after closing an interactive editor. Verify pinned windows in App Exposé.
+Test concurrent launches of different tools and repeated launches of the same
+tool. Dock labels can reflect the Python host. Changing a window title or
+activating a panel does not control that label. Follow the
+[bundle policy](macos_permissions.md#direct-launches-and-app-bundles).
 
 ## Desktop sessions
 
@@ -54,6 +83,31 @@ On Windows, the helper uses `WindowSubclass` to wait for `TaskbarButtonCreated`
 and sends whole percentages to `ITaskbarList3`. Explorer can recreate the button
 during a job. The latest state is replayed when that happens. Other platforms
 and offscreen Qt sessions skip native calls.
+
+## Application icons
+
+Give each GUI entry a distinct transparent SVG with a continuous white
+outline behind each independent shape. Check small list icons and larger
+Dock icons against both light and dark backgrounds.
+
+Use [utils/app_icons](../app_icons/) for public entries and
+`tools/private/app_icons/` for entries in the optional private repository.
+Mirror the entry's path relative to its own repository and replace `.py` with `.svg`.
+The launcher tests check every entry in the public `gui-tools-list`.
+
+`utils.app_icons.icon_path(entry)` looks up an absolute entry path, defaulting
+to the running script. It returns `None` for unknown entries. The native macOS
+keyboard uses it directly. `qt_app_icon(entry)` caches a scalable QIcon for
+the GUI thread. The launcher shows the icon beside the filename in the
+directory tree, categories and search results. Rows without artwork reserve
+the same icon space so filenames align at each directory level. Icons follow
+the view's logical line height. The bold `[GUI]` label is green. Filenames
+use the default text color except for filename rules and search matches.
+Selected and disabled rows use native theme colors.
+
+`configure_qt_application` uses the script selected by the launcher or passed
+directly to Python. On macOS this changes the running app's icon without
+renaming it, creating an application bundle or activating an overlay.
 
 ## Button icons
 

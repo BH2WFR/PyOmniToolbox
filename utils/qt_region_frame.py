@@ -11,9 +11,9 @@ from .qt_styles import is_dark_theme, on_theme_change
 from .qt_widgets import show_nonactivating_tool
 
 if sys.platform == "darwin":
-    import AppKit  # pyright: ignore[reportMissingImports]
     import objc  # pyright: ignore[reportMissingImports]
     from ._qt_region_frame_macos import track_panel_cursor
+    from .macos_windows import configure_overlay_panel
 
 
 RESIZE_MARGIN = 12
@@ -50,10 +50,7 @@ class RegionFrame(QWidget):
         if sys.platform == "darwin" and QGuiApplication.platformName() == "cocoa":
             self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
             view = objc.objc_object(c_void_p=int(self.winId()))  # pyright: ignore[reportAttributeAccessIssue]
-            panel = view.window()
-            spaces = AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces  # pyright: ignore[reportAttributeAccessIssue]
-            auxiliary = AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary  # pyright: ignore[reportAttributeAccessIssue]
-            panel.setCollectionBehavior_(spaces | auxiliary)
+            configure_overlay_panel(view.window())
             self._stop_cursor_tracking = track_panel_cursor(self, view)
         on_theme_change(self, self.update)
 

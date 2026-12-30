@@ -6,6 +6,7 @@ from pathlib import Path
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from launcher.catalog import Tool
+from utils.app_icons import qt_app_icon
 from utils.qt_styles import theme_text_color
 
 
@@ -17,6 +18,11 @@ class ToolRow:
     tool: Tool
     category: str
     folders: tuple[str, ...]
+
+    @property
+    def icon(self) -> QtGui.QIcon | None:
+        """Use the same artwork in directory, category and search views."""
+        return qt_app_icon(self.path) if self.tool.gui else None
 
 
 type Folder = tuple[str, ...]
@@ -61,10 +67,14 @@ class DirectoryTree:
         item = QtWidgets.QTreeWidgetItem([entry.path.name, "[GUI]" if tool.gui else "",
                                           "[SUDO]" if tool.elevated else ""])
         item.setData(0, ENTRY_ROLE, entry)
+        if (icon := entry.icon) is not None:
+            item.setIcon(0, icon)
         tooltip = tool.unavailable or str(entry.path)
         for column in range(3):
             item.setToolTip(column, tooltip)
         item.setFont(0, self._bold)
+        if tool.gui:
+            item.setFont(1, self._bold)
         if tool.elevated:
             item.setFont(2, self._bold)
         if tool.unavailable:
@@ -75,7 +85,6 @@ class DirectoryTree:
 
     def _color_leaf(self, item: QtWidgets.QTreeWidgetItem, tool: Tool) -> None:
         if tool.gui:
-            item.setForeground(0, self._gui)
             item.setForeground(1, self._gui)
         if tool.elevated:
             item.setForeground(2, self._red)
@@ -89,7 +98,8 @@ class DirectoryTree:
             if key:
                 parent.setForeground(0, self._red)
             for index, child in enumerate(children):
-                if isinstance(child, ToolRow) and not child.tool.unavailable:
+                if (isinstance(child, ToolRow) and (child.tool.gui or child.tool.elevated)
+                        and not child.tool.unavailable):
                     item = parent.child(index)
                     if item is not None:
                         self._color_leaf(item, child.tool)

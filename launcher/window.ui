@@ -42,6 +42,9 @@
           <property name="selectionBehavior">
            <enum>QAbstractItemView::SelectionBehavior::SelectRows</enum>
           </property>
+          <property name="indentation">
+           <number>14</number>
+          </property>
           <property name="uniformRowHeights">
            <bool>true</bool>
           </property>

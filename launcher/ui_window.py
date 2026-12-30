@@ -3,7 +3,7 @@
 ################################################################################
 ## Form generated from reading UI file 'window.ui'
 ##
-## Created by: Qt User Interface Compiler version 6.8.3
+## Created by: Qt User Interface Compiler version 6.11.2
 ##
 ## WARNING! All changes made in this file will be lost when recompiling UI file!
 ################################################################################
@@ -53,6 +53,7 @@ class Ui_LauncherWindow(object):
         self.toolTree.setAlternatingRowColors(True)
         self.toolTree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.toolTree.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.toolTree.setIndentation(14)
         self.toolTree.setUniformRowHeights(True)
 
         self.allLayout.addWidget(self.toolTree)
@@ -148,17 +149,17 @@ class Ui_LauncherWindow(object):
         self.installShortcut.setText(QCoreApplication.translate("LauncherWindow", u"Install Shortcut", None))
         self.terminal.setText(QCoreApplication.translate("LauncherWindow", u"Prefer Windows Terminal", None))
         ___qtreewidgetitem = self.toolTree.headerItem()
-        ___qtreewidgetitem.setText(2, QCoreApplication.translate("LauncherWindow", u"Elevation", None));
-        ___qtreewidgetitem.setText(1, QCoreApplication.translate("LauncherWindow", u"Type", None));
-        ___qtreewidgetitem.setText(0, QCoreApplication.translate("LauncherWindow", u"Tool", None));
+        ___qtreewidgetitem.setText(2, QCoreApplication.translate("LauncherWindow", u"Elevation", None))
+        ___qtreewidgetitem.setText(1, QCoreApplication.translate("LauncherWindow", u"Type", None))
+        ___qtreewidgetitem.setText(0, QCoreApplication.translate("LauncherWindow", u"Tool", None))
         ___qtablewidgetitem = self.tools.horizontalHeaderItem(0)
-        ___qtablewidgetitem.setText(QCoreApplication.translate("LauncherWindow", u"Category", None));
+        ___qtablewidgetitem.setText(QCoreApplication.translate("LauncherWindow", u"Category", None))
         ___qtablewidgetitem1 = self.tools.horizontalHeaderItem(1)
-        ___qtablewidgetitem1.setText(QCoreApplication.translate("LauncherWindow", u"Tool", None));
+        ___qtablewidgetitem1.setText(QCoreApplication.translate("LauncherWindow", u"Tool", None))
         ___qtablewidgetitem2 = self.tools.horizontalHeaderItem(2)
-        ___qtablewidgetitem2.setText(QCoreApplication.translate("LauncherWindow", u"Type", None));
+        ___qtablewidgetitem2.setText(QCoreApplication.translate("LauncherWindow", u"Type", None))
         ___qtablewidgetitem3 = self.tools.horizontalHeaderItem(3)
-        ___qtablewidgetitem3.setText(QCoreApplication.translate("LauncherWindow", u"Elevation", None));
+        ___qtablewidgetitem3.setText(QCoreApplication.translate("LauncherWindow", u"Elevation", None))
         self.categories.setTabText(self.categories.indexOf(self.allTools), QCoreApplication.translate("LauncherWindow", u"All", None))
         self.argsLabel.setText(QCoreApplication.translate("LauncherWindow", u"Arguments", None))
         self.exitButton.setText(QCoreApplication.translate("LauncherWindow", u"Exit", None))

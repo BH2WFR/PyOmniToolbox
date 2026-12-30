@@ -3,10 +3,13 @@
 from collections.abc import Callable
 from functools import lru_cache
 from importlib import import_module
+from pathlib import Path
 import struct
 import sys
 
 from PySide6 import QtCore, QtGui, QtWidgets
+
+from .app_icons import qt_app_icon
 
 
 class _LayoutMetricsObserver(QtCore.QObject):
@@ -237,7 +240,11 @@ def monospace_ui_font() -> QtGui.QFont:
 
 
 def configure_qt_application(application: QtWidgets.QApplication, style: str | QtWidgets.QStyle = "Fusion") -> None:
-    """Apply the tool's Fusion style, font fallbacks and wheel guards before constructing widgets."""
+    """Apply entry artwork, Fusion style, font fallbacks and wheel guards before constructing widgets."""
+    if sys.argv and sys.argv[0]:
+        icon = qt_app_icon(Path(sys.argv[0]).resolve())
+        if icon is not None and application.windowIcon().cacheKey() != icon.cacheKey():
+            application.setWindowIcon(icon)
     if application.platformName() in ("windows", "cocoa"):
         # Qt reports each rejected OpenType candidate at info level during font matching.
         QtCore.QLoggingCategory.setFilterRules("qt.text.font.db.info=false")

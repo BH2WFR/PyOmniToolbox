@@ -7,11 +7,15 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QIODevice, QObject, QProcess, Signal
 from PySide6.QtMultimedia import QAudioDevice, QAudioFormat, QAudioSource, QMediaDevices
 
 from .audio import HIDDEN_PROCESS, PCM
+
+if TYPE_CHECKING:
+    from .mac_system_audio import SystemAudio
 
 
 FORMATS = {QAudioFormat.SampleFormat.Int16: "s16le", QAudioFormat.SampleFormat.Int32: "s32le",
@@ -25,6 +29,7 @@ class Source:
     device: QAudioDevice | None = None
     command: tuple[str, ...] = ()
     default: bool = False
+    mac_system_audio: bool = False
 
 
 def microphone_format(device: QAudioDevice, rate: int, channels: int, bits: int) -> QAudioFormat | None:
@@ -99,10 +104,9 @@ def devices(system: bool) -> list[Source]:
                                      FORMATS[fmt.sampleFormat()]), dev, default=dev.isDefault()))
         return result
     if sys.platform == "darwin":
-        if int(platform.mac_ver()[0].split(".")[0]) < 13 or not shutil.which("swift"):
-            raise RuntimeError("System audio requires macOS 13+ and Swift (Xcode Command Line Tools).")
-        return [Source("System audio", PCM(48000, 2, "f32le"),
-                       command=("swift", str(Path(__file__).with_name("system_audio.swift"))))]
+        if int(platform.mac_ver()[0].split(".")[0]) < 13:
+            raise RuntimeError("System audio requires macOS 13 or later.")
+        return [Source("System audio", PCM(48000, 2, "f32le"), mac_system_audio=True)]
     if not shutil.which("parec") or not shutil.which("pactl"):
         raise RuntimeError("Install pactl and parec and start PulseAudio or PipeWire-Pulse for system audio.")
     def pactl(*args: str) -> str:
@@ -130,17 +134,34 @@ class Capture(QObject):
     data = Signal(bytes)
     failed = Signal(str)
 
-    def __init__(self, source: Source, rate: int, channels: int, bits: int) -> None:
+    def __init__(self, source: Source, rate: int, channels: int, bits: int, *,
+                 worker: QProcess | None = None) -> None:
         super().__init__()
         self.source = source
         self.pcm = source.pcm
         self.microphone: QAudioSource | None = None
-        self.process: QProcess | None = None
+        self.system_audio: SystemAudio | None = None
+        self.process = worker
         self.stream: QIODevice | None = None
         self.active = False
         self.tail = b""
         self.diagnostics = b""
-        if source.device is not None:
+        if worker is not None:
+            if source.device is None or worker.state() != QProcess.ProcessState.Running:
+                raise OSError("Microphone helper is no longer available.")
+            uid = bytes(source.device.id().data())
+            if not uid or b"\n" in uid:
+                raise ValueError("Invalid microphone identifier. Refresh the device list.")
+            self.pcm = PCM(source.pcm.rate, channels, "f32le")
+            self._request = uid + f"\n{self.pcm.rate}\n{channels}\n".encode()
+            worker.setParent(self)
+        elif source.mac_system_audio:
+            try:
+                from .mac_system_audio import SystemAudio
+            except ImportError as exc:
+                raise OSError("Install pyobjc-framework-ScreenCaptureKit for macOS system audio.") from exc
+            self.system_audio = SystemAudio(self.data.emit, self.failed.emit)
+        elif source.device is not None:
             fmt = microphone_format(source.device, rate, channels, bits)
             if fmt is None:
                 raise ValueError("This microphone cannot provide the selected channels. Refresh the device list.")
@@ -150,17 +171,25 @@ class Capture(QObject):
 
     def start(self) -> None:
         self.active = True
+        if self.system_audio:
+            self.system_audio.start()
+            return
         if self.microphone is not None:
             self.stream = self.microphone.start()
             if self.stream is None or self.microphone.error().value:
                 raise OSError("Could not open the microphone. Check device access and microphone permission.")
         else:
-            p = self.process = QProcess(self)
+            existing = self.process
+            p = self.process = existing if existing is not None else QProcess(self)
             p.finished.connect(self._process_finished)
             p.readyReadStandardError.connect(self._stderr)
-            p.start(self.source.command[0], list(self.source.command[1:]))
-            if not p.waitForStarted(3000):
-                raise OSError(p.errorString())
+            if existing is not None:
+                if p.write(self._request) != len(self._request):
+                    raise OSError(p.errorString())
+            else:
+                p.start(self.source.command[0], list(self.source.command[1:]))
+                if not p.waitForStarted(3000):
+                    raise OSError(p.errorString())
             self.stream = p
         self.stream.readyRead.connect(self.drain)
         self.drain()
@@ -189,6 +218,8 @@ class Capture(QObject):
 
     def stop(self) -> None:
         self.active = False
+        if self.system_audio:
+            self.system_audio.stop()
         if self.microphone:
             self.microphone.stop()
         if self.process and self.process.state() != QProcess.ProcessState.NotRunning:

@@ -30,6 +30,9 @@ pywin32; sys_platform == "win32"
 pyobjc-framework-Cocoa; sys_platform == "darwin"
 pyobjc-framework-Quartz; sys_platform == "darwin"
 pyobjc-framework-ApplicationServices; sys_platform == "darwin"
+pyobjc-framework-ScreenCaptureKit; sys_platform == "darwin"
+pyobjc-framework-CoreMedia; sys_platform == "darwin"
+pyobjc-framework-libdispatch; sys_platform == "darwin"
 markdown-it-py
 tqdm
 # win10toast imports pkg_resources, removed in setuptools 82.

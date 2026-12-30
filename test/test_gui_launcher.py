@@ -22,6 +22,7 @@ from PySide6.QtTest import QSignalSpy, QTest
 from launcher import gui, process, shortcuts
 from launcher.process import ROOT, LaunchMode, split_arguments
 from utils import ConfigStore, macos_permissions
+from utils.app_icons import icon_path, qt_app_icon
 from utils.qt_styles import button_stylesheet, set_window_theme_palette, theme_text_color
 from utils.qt_widgets import configure_qt_application
 
@@ -698,7 +699,15 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
                     assert folder is not None
                     self.assertEqual(folder.foreground(0).color(), red)
                     self.assertTrue(folder.font(0).bold())
-                for column, color in ((0, "cyan"), (1, "green"), (2, "green"), (3, "red")):
+                first = view.tree.topLevelItem(0)
+                assert first is not None
+                leaf = first.child(0)
+                assert leaf is not None
+                self.assertIsNone(leaf.data(0, QtCore.Qt.ItemDataRole.ForegroundRole))
+                self.assertIsNone(view.table.item(0, 1).data(QtCore.Qt.ItemDataRole.ForegroundRole))
+                self.assertEqual(leaf.foreground(1).color(), theme_text_color("green", view.tree))
+                self.assertEqual(leaf.foreground(2).color(), red)
+                for column, color in ((0, "cyan"), (2, "green"), (3, "red")):
                     self.assertEqual(view.table.item(0, column).foreground().color(), theme_text_color(color, view.table))
                 colors = [theme_text_color(color, view.table) for color in gui.CATEGORY_COLORS]
                 active_rows = [0, *range(2, len(tools) - 1)]
@@ -707,8 +716,97 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
                 self.assertEqual(view.table.item(len(tools) - 1, 0).foreground().color(), colors[0])
                 for column in range(4):
                     self.assertIsNone(view.table.item(1, column).data(QtCore.Qt.ItemDataRole.ForegroundRole))
-                for column in (1, 3):
-                    self.assertTrue(view.table.item(0, column).font().bold())
+                for column in range(3):
+                    self.assertTrue(leaf.font(column).bold())
+                    self.assertTrue(view.table.item(0, column + 1).font().bold())
+
+    def test_public_gui_entries_have_scalable_transparent_artwork(self) -> None:
+        config = yaml.safe_load((ROOT / "launcher-config.yaml").read_text(encoding="utf-8"))
+        entries = [ROOT / "pyomni-gui.py"]
+        for relative in config["gui-tools-list"]:
+            tool = ROOT / "tools" / relative
+            entries.append(tool if tool.is_file() else ROOT / "test" / relative)
+
+        self.addCleanup(self.app.setWindowIcon, self.app.windowIcon())
+        images: set[bytes] = set()
+        for entry in entries:
+            with self.subTest(entry=entry.name), patch.object(sys, "argv", [str(entry)]):
+                self.assertTrue(entry.is_file())
+                path = icon_path()
+                self.assertIsNotNone(path)
+                icon = qt_app_icon(entry)
+                assert icon is not None
+                configure_qt_application(self.app)
+                self.assertEqual(self.app.windowIcon().cacheKey(), icon.cacheKey())
+                for size in (16, 32, 128):
+                    image = icon.pixmap(size, size).toImage()
+                    self.assertEqual(image.size(), QtCore.QSize(size, size))
+                    self.assertTrue(image.hasAlphaChannel())
+                self.assertTrue(all(image.pixelColor(x, y).alpha() == 0 for n in range(size)
+                                    for x, y in ((0, n), (n, 0), (size - 1, n), (n, size - 1))))
+                pixels = bytes(image.constBits())
+                self.assertIn(b"\xff\xff\xff\xff", pixels)
+                self.assertNotIn(pixels, images, entry.name)
+                images.add(pixels)
+        self.assertIsNone(qt_app_icon(ROOT.parent / "tools" / "multimedia" / "audio-recorder.py"))
+
+    def test_private_icons_stay_in_the_optional_repository(self) -> None:
+        repository = ROOT / "tools" / "private"
+        with patch.object(Path, "is_file", return_value=True):
+            self.assertEqual(icon_path(repository / "group" / "example.py"),
+                             repository / "app_icons" / "group" / "example.svg")
+
+    def test_tree_categories_and_search_share_entry_icons(self) -> None:
+        tools = [gui.Tool("multimedia/audio-recorder.py", True, False, ""),
+                 gui.Tool("multimedia/console.py", False, False, "")]
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(ConfigStore, "directory", return_value=Path(directory)),
+              patch.object(gui, "discover_tools", side_effect=lambda root, *_a, **_kw:
+                           tools if Path(root).name == "tools" else []),
+              patch.object(gui, "_resolve_additional_directories", return_value=[])):
+            view = gui.Launcher()
+            self.addCleanup(view.window.close)
+            view.window.show()
+            self.app.processEvents()
+            folder = view.tree.topLevelItem(0)
+            assert folder is not None
+            leaf = folder.child(0)
+            assert leaf is not None
+
+            def text_offset(delegate: gui.FilenameDelegate, index: QtCore.QModelIndex) -> int:
+                widget = delegate.table
+                option = QtWidgets.QStyleOptionViewItem()
+                option.initFrom(widget)
+                option.rect = widget.visualRect(index)
+                option.decorationSize = widget.iconSize()
+                delegate.initStyleOption(option, index)
+                rect = widget.style().subElementRect(QtWidgets.QStyle.SubElement.SE_ItemViewItemText,
+                                                     option, widget)
+                return rect.left() - option.rect.left()
+
+            parent = view.tree.indexFromItem(folder)
+            offset = text_offset(view.tree_delegate, view.tree.indexFromItem(leaf))
+            self.assertGreater(offset, text_offset(view.tree_delegate, parent))
+            self.assertEqual(offset, text_offset(view.tree_delegate, view.tree.model().index(1, 0, parent)))
+            key = leaf.icon(0).cacheKey()
+            self.assertFalse(leaf.icon(0).isNull())
+            self.assertEqual(leaf.text(1), "[GUI]")
+            self.assertTrue(leaf.font(1).bold())
+            self.assertTrue(view.table.item(1, 1).icon().isNull())
+            view.category_bar.buttons[1].click()
+            self.app.processEvents()
+            self.assertEqual(text_offset(view.filename_delegate, view.table.model().index(0, 1)),
+                             text_offset(view.filename_delegate, view.table.model().index(1, 1)))
+            self.assertEqual(view.table.item(0, 1).icon().cacheKey(), key)
+            view.search_text.setText("recorder")
+            view.apply_search()
+            self.assertTrue(view.table.isRowHidden(1))
+            self.assertEqual(view.table.item(0, 1).icon().cacheKey(), key)
+            self.assertEqual(view.table.item(0, 1).text(), "audio-recorder.py")
+            self.assertEqual(view.table.item(0, 2).text(), "[GUI]")
+            self.assertTrue(view.table.item(0, 2).font().bold())
+            self.assertLessEqual(view.table.iconSize().height(), view.table.rowHeight(0))
+            self.assertLessEqual(view.tree.iconSize().height(), view.tree.visualItemRect(leaf).height())
 
     def test_compact_rows_follow_content_and_font_changes(self) -> None:
         tools = [gui.Tool("tools/" + "long-filename-" * 10 + ".py", True, True, "")]
@@ -799,13 +897,13 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
                 return {image.pixel(x, y) for y in range(image.height()) for x in range(image.width())}
 
             yellow = QtGui.QColor("#ffff66").rgb()
-            green = theme_text_color("green", view.table).rgb()
+            text = view.table.palette().color(QtGui.QPalette.ColorRole.Text).rgb()
             blue = theme_text_color("blue", view.table).rgb()
             QTest.keyClicks(view.search_text, "HTTP")
             self.assertEqual(visible(), [0, 1, 2])
             QTest.keyClick(view.search_text, QtCore.Qt.Key.Key_Return)
             self.assertEqual(visible(), [0, 2])
-            self.assertTrue({green, blue, yellow} <= filename_colors(0))
+            self.assertTrue({text, blue, yellow} <= filename_colors(0))
             view.category_bar.buttons[1].click()  # Network
             self.assertEqual(visible(), [0])
             view.table.selectRow(0)
@@ -838,16 +936,16 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
             view.table.selectRow(0)
             colors = filename_colors(0)
             self.assertIn(selected_text.rgb(), colors)
-            self.assertFalse({green, blue, yellow} & colors)
+            self.assertFalse({text, blue, yellow} & colors)
             view.table.clearSelection()
-            self.assertTrue({green, yellow} <= filename_colors(0))
+            self.assertTrue({text, yellow} <= filename_colors(0))
             view.table.selectRow(0)
             view.search_text.clear()
             colors = filename_colors(0)
             self.assertIn(selected_text.rgb(), colors)
-            self.assertFalse({green, blue, yellow} & colors)
+            self.assertFalse({text, blue, yellow} & colors)
             view.table.clearSelection()
-            self.assertTrue({green, blue} <= filename_colors(0))
+            self.assertTrue({text, blue} <= filename_colors(0))
 
     def test_category_tabs_wrap_and_preserve_selection(self) -> None:
         pages = QtWidgets.QTabWidget()

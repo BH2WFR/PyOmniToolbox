@@ -228,6 +228,30 @@ class RecorderTests(unittest.TestCase):
             pick.assert_not_called()
             encode.assert_not_called()
 
+    def test_refresh_and_cancelled_worker_never_start_capture(self) -> None:
+        w = self.window
+        mic = Source("Microphone", PCM(48000, 1, "f32le"), QAudioDevice())
+        other = Source("Second microphone", mic.pcm, QAudioDevice())
+        with (patch.object(sys, "platform", "darwin"),
+              patch("tools.multimedia.audio_recorder.window.devices", return_value=[mic, other]),
+              patch("tools.multimedia.audio_recorder.window.request_microphone") as request,
+              patch("utils.macos_swift.start_swift_helper") as launch,
+              patch.object(w, "_open_capture") as start):
+            w.ui.refresh.click()
+            request.assert_not_called()
+            w.ui.testInput.click()
+            request.call_args.kwargs["undeclared"]()
+            launch.assert_called_once()
+            worker = launch.call_args.args[0]
+            self.assertTrue(w._requesting_microphone)
+            w.ui.device.setCurrentIndex(1)
+            self.assertIsNone(w._microphone_worker)
+            self.assertFalse(w._requesting_microphone)
+            self.assertTrue(w.ui.testInput.isEnabled())
+            worker.readyReadStandardOutput.emit()
+            start.assert_not_called()
+            self.report.assert_not_called()
+
     def test_permission_reply_cannot_start_a_switched_source(self) -> None:
         w = self.window
         w.ui.storage.setCurrentIndex(1)
@@ -283,6 +307,40 @@ class RecorderTests(unittest.TestCase):
             w.close()
             request.call_args.args[1](None)
             self.assertEqual(start.call_count, 2)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS system audio")
+    def test_system_audio_stays_in_process_and_closes_after_late_start(self) -> None:
+        from tools.multimedia.audio_recorder import mac_system_audio as mac
+
+        source, = audio_devices(True)
+        self.assertFalse(source.command)
+        self.assertTrue(source.mac_system_audio)
+        received, failed = Mock(), Mock()
+        session = mac.SystemAudio(received, failed)
+        sink = session.sink
+        stream = session.stream = Mock()
+        session.stop()
+        session._started(None)
+        stream.stopCaptureWithCompletionHandler_.assert_called_once()
+        session._open(Mock(), None)
+        sink.stream_didOutputSampleBuffer_ofType_(stream, None, mac.SC.SCStreamOutputTypeAudio)
+        received.assert_not_called()
+        failed.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS system audio")
+    def test_system_audio_converts_planar_stereo_and_rejects_short_buffers(self) -> None:
+        from tools.multimedia.audio_recorder import mac_system_audio as mac
+
+        with patch.object(mac, "CM") as cm:
+            cm.CMSampleBufferGetNumSamples.return_value = 2
+            cm.CMAudioFormatDescriptionGetStreamBasicDescription.return_value = (
+                48000, mac.LINEAR_PCM, mac.FLOAT | mac.NON_INTERLEAVED, 4, 1, 4, 2, 32, 0)
+            cm.CMBlockBufferGetDataLength.return_value = 16
+            cm.CMBlockBufferCopyDataBytes.return_value = (0, np.array([1, 2, 3, 4], dtype="<f4").tobytes())
+            self.assertEqual(mac._samples(object()), np.array([1, 3, 2, 4], dtype="<f4").tobytes())
+            cm.CMBlockBufferGetDataLength.return_value = 8
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                mac._samples(object())
 
     def test_permission_during_device_notification(self) -> None:
         w = self.window

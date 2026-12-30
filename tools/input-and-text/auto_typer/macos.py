@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from utils import Keyboard
 from utils.macos_input import frontmost_target, post_key as _post
 from utils.macos_permissions import MacAccess, require_access
-from utils.macos_windows import nonactivating_qt_session, order_window_front
+from utils.macos_windows import configure_overlay_panel, nonactivating_qt_session, order_window_front
 from .panel import run
 from .strokes import ascii_key
 
@@ -103,8 +103,7 @@ def show_panel(widget: QWidget) -> tuple[object, QWindow]:
     panel.setFloatingPanel_(True)
     panel.setHidesOnDeactivate_(False)
     panel.setLevel_(A.NSFloatingWindowLevel)
-    panel.setCollectionBehavior_(A.NSWindowCollectionBehaviorCanJoinAllSpaces
-                                 | A.NSWindowCollectionBehaviorFullScreenAuxiliary)
+    configure_overlay_panel(panel)
     panel.setContentMinSize_(A.NSMakeSize(minimum.width(), minimum.height()))
     host = QWindow.fromWinId(objc.pyobjc_id(panel.contentView()))
     view = objc.objc_object(c_void_p=int(widget.winId()))
@@ -122,5 +121,5 @@ def show_panel(widget: QWidget) -> tuple[object, QWindow]:
 
 def run_macos() -> int:
     """Keep Cocoa's Qt launch delegate from activating the process at startup."""
-    with nonactivating_qt_session():
-        return run(MacSender(), show_panel)
+    with nonactivating_qt_session() as schedule:
+        return run(MacSender(), lambda widget: schedule(lambda: show_panel(widget)))

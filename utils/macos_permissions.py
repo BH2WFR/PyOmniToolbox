@@ -1,20 +1,15 @@
 """macOS administrator authorization, desktop identity and privacy permissions."""
 
 import ctypes
-import hashlib
 import importlib
 import os
-import plistlib
 import subprocess
 import sys
-import tempfile
 from collections.abc import Callable, Sequence
 from enum import Enum
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
-
-from .config import APP_DIRECTORY_NAME, ConfigStore
 
 if TYPE_CHECKING:
     from PySide6.QtCore import QObject
@@ -140,8 +135,13 @@ def check_automation_result(result: subprocess.CompletedProcess[str], target: st
         raise OSError(detail or f"Could not send the Apple event to {target}.")
 
 
-def request_microphone(context: "QObject", finished: Callable[[str | None], None]) -> None:
-    """Deliver None on grant or an actionable error, synchronously or after Qt's reply."""
+def request_microphone(context: "QObject", finished: Callable[[str | None], None],
+                       *, undeclared: Callable[[], None] | None = None) -> None:
+    """Check existing consent first. Only prompt from a process with a usage description.
+
+    For an undeclared host, the optional callback launches the capturing worker
+    and owns completion. Never switch processes to retry a denial.
+    """
     from PySide6.QtCore import QCoreApplication, QMicrophonePermission, QPermission, Qt
 
     app = QCoreApplication.instance()
@@ -159,57 +159,22 @@ def request_microphone(context: "QObject", finished: Callable[[str | None], None
 
     state = app.checkPermission(perm)
     if state == status.Undetermined:
+        if sys.platform == "darwin":
+            try:
+                from Foundation import NSBundle  # pyright: ignore[reportAttributeAccessIssue]
+            except ImportError:
+                finished("Install pyobjc-framework-Cocoa to check microphone usage descriptions.")
+                return
+            if not NSBundle.mainBundle().objectForInfoDictionaryKey_("NSMicrophoneUsageDescription"):
+                if undeclared:
+                    undeclared()
+                else:
+                    finished("The current process lacks a microphone usage description.")
+                return
+
         def on_reply(reply: object = None) -> None:
             deliver(reply.status() if isinstance(reply, QPermission) else app.checkPermission(perm))
 
         app.requestPermission(perm, context, on_reply)
     else:
         deliver(state)
-
-
-def _bundle_executable(cache: Path, interpreter: Path, name: str, info: bytes) -> Path:
-    """Publish a complete bundle atomically, shared by launches of this interpreter."""
-    version = hashlib.sha256(os.fsencode(interpreter) + info).hexdigest()[:16]
-    bundle = cache / version / f"{name}.app"
-    entry = Path("Contents/MacOS") / name
-    if not bundle.exists():
-        bundle.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=bundle.parent) as directory:
-            staged = Path(directory) / bundle.name
-            binary = staged / entry
-            binary.parent.mkdir(parents=True)
-            binary.symlink_to(interpreter)
-            (staged / "Contents/Info.plist").write_bytes(info)
-            try:
-                staged.rename(bundle)
-            except OSError:
-                if not (bundle / entry).is_file():
-                    raise
-    return bundle / entry
-
-
-def ensure_usage_descriptions(script: str, *, name: str, bundle_id: str, descriptions: dict[str, str]) -> None:
-    """Re-exec the script if the main bundle lacks a required privacy usage string.
-
-    Call on macOS after parsing arguments and before initializing the GUI.
-    Supply the entry's __file__, a filesystem-safe app name, a stable bundle
-    identifier and the Info.plist usage keys required by that process.
-    """
-    from Foundation import NSBundle  # pyright: ignore[reportAttributeAccessIssue]
-
-    current = NSBundle.mainBundle()
-    if all(current.objectForInfoDictionaryKey_(key) for key in descriptions):
-        return
-    info = plistlib.dumps({
-        "CFBundleExecutable": name, "CFBundleIdentifier": bundle_id,
-        "CFBundleName": name, "CFBundlePackageType": "APPL", "CFBundleVersion": "1",
-        **descriptions,
-    })
-    cache = ConfigStore.user_home() / "Library/Caches" / APP_DIRECTORY_NAME / bundle_id
-    binary = _bundle_executable(cache, Path(current.executablePath()).resolve(), name, info)
-    if sys.orig_argv[0] == str(binary):
-        raise OSError(f"macOS could not load the privacy usage descriptions for {name}.")
-    # Keep the original Python environment (including venv packages) while Cocoa
-    # discovers Info.plist from the executable path passed to execve.
-    env = dict(os.environ, __PYVENV_LAUNCHER__=sys.executable)
-    os.execve(binary, [str(binary), script, *sys.argv[1:]], env)

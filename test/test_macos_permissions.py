@@ -1,6 +1,6 @@
 """Verify permission dispatch without changing the user's privacy settings."""
 
-import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -80,7 +80,8 @@ class MacPermissionTests(unittest.TestCase):
         for initial, final in ((status.Granted, status.Granted), (status.Denied, status.Denied),
                                (status.Undetermined, status.Denied), (status.Undetermined, status.Granted),
                                (status.Undetermined, status.Undetermined)):
-            with self.subTest(initial=initial, final=final), patch.object(QCoreApplication, "instance") as instance:
+            with (self.subTest(initial=initial, final=final), patch.object(QCoreApplication, "instance") as instance,
+                  patch.dict(sys.modules, Foundation=Mock())):
                 app = instance.return_value
                 app.checkPermission.side_effect = [initial, final]
                 finished = Mock()
@@ -101,20 +102,54 @@ class MacPermissionTests(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "Window disappeared"):
             permissions.check_automation_result(subprocess.CompletedProcess([], 1, "", "Window disappeared"), "Finder")
 
-    @unittest.skipUnless(sys.platform == "darwin", "Requires a real macOS main bundle")
-    def test_relaunched_python_reads_usage_key_and_preserves_environment(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            probe = Path(directory) / "probe.py"
-            probe.write_text(
-                "import sys\nfrom pathlib import Path\nfrom Foundation import NSBundle\n"
-                "from utils.macos_permissions import ConfigStore, ensure_usage_descriptions\n"
-                "ConfigStore.user_home = staticmethod(lambda: Path(__file__).parent)\n"
-                "key = 'NSMicrophoneUsageDescription'\n"
-                "ensure_usage_descriptions(__file__, name='Recorder Test', bundle_id='org.pyomnitoolbox.test', "
-                "descriptions={key: 'Test microphone input.'})\n"
-                "assert NSBundle.mainBundle().objectForInfoDictionaryKey_(key)\n"
-                "assert sys.argv[1:] == [sys.executable, sys.prefix, 'argument with spaces']\n",
-                encoding="utf-8")
-            result = subprocess.run([sys.executable, str(probe), sys.executable, sys.prefix, "argument with spaces"],
-                                    env=dict(os.environ, PYTHONPATH=str(ROOT)), capture_output=True, text=True, timeout=15)
-            self.assertEqual(result.returncode, 0, result.stderr)
+    def test_only_undeclared_first_request_can_start_a_helper(self) -> None:
+        foundation = Mock()
+        foundation.NSBundle.mainBundle.return_value.objectForInfoDictionaryKey_.return_value = None
+        status = Qt.PermissionStatus
+        with (patch.object(sys, "platform", "darwin"), patch.dict(sys.modules, Foundation=foundation),
+              patch.object(QCoreApplication, "instance") as instance):
+            app = instance.return_value
+            for state in (status.Granted, status.Denied, status.Undetermined):
+                app.checkPermission.return_value = state
+                done, worker = Mock(), Mock()
+                permissions.request_microphone(QObject(), done, undeclared=worker)
+                app.requestPermission.assert_not_called()
+                if state == status.Undetermined:
+                    worker.assert_called_once_with()
+                    done.assert_not_called()
+                else:
+                    worker.assert_not_called()
+                    self.assertEqual(done.call_args.args[0] is None, state == status.Granted)
+
+    @unittest.skipUnless(sys.platform == "darwin" and shutil.which("swiftc"), "macOS Swift compiler")
+    def test_native_helper_embeds_usage_and_reuses_current_binary(self) -> None:
+        from utils.macos_swift import ConfigStore, _build
+
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(ConfigStore, "user_home", return_value=Path(directory))):
+            source = Path(directory) / "probe.swift"
+            source.write_text('import Foundation\nprint(Bundle.main.object(forInfoDictionaryKey: '
+                              '"NSMicrophoneUsageDescription") as! String)\n', encoding="utf-8")
+            args = source, "org.pyomnitoolbox.Test"
+            usage = {"NSMicrophoneUsageDescription": "Test microphone input."}
+            target = _build(*args, usage)
+            first = target.stat().st_ino
+            self.assertEqual(subprocess.check_output([target], text=True).strip(), usage["NSMicrophoneUsageDescription"])
+            self.assertEqual(_build(*args, usage).stat().st_ino, first)
+            source.write_text('print("Updated")\n', encoding="utf-8")
+            self.assertEqual(_build(*args, usage), target)
+            self.assertEqual(subprocess.check_output([target], text=True).strip(), "Updated")
+            self.assertFalse(list(Path(directory).rglob("*.app")))
+
+    def test_elevated_helper_drops_privileges_before_build(self) -> None:
+        from utils import macos_swift
+
+        account = SimpleNamespace(geteuid=lambda: 0, environ={"SUDO_UID": "501"})
+        process = Mock()
+        with (patch.object(sys, "platform", "darwin"), patch.object(macos_swift, "os", account)):
+            macos_swift.start_swift_helper(process, ROOT / "probe.swift", identifier="org.pyomnitoolbox.Test",
+                                          descriptions={}, args=("two words", ""))
+        program, arguments = process.start.call_args.args
+        self.assertEqual(program, "/usr/bin/sudo")
+        self.assertIn("#501", arguments)
+        self.assertEqual(arguments[-2:], ["two words", ""])

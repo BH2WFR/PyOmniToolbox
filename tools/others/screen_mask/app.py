@@ -1,6 +1,7 @@
 """Solid blocks and hollow reading frames in a per-user desktop session."""
 
 import sys
+from collections.abc import Callable
 from functools import partial
 from typing import Literal
 
@@ -180,12 +181,12 @@ def run(*, hollow: bool = False) -> int:
     """Elect a primary process or ask the existing one to open another block."""
     if sys.platform == "darwin" and QApplication.instance() is None:
         from utils.macos_windows import nonactivating_qt_session
-        with nonactivating_qt_session():
-            return _run_session(hollow)
+        with nonactivating_qt_session() as schedule:
+            return _run_session(hollow, schedule)
     return _run_session(hollow)
 
 
-def _run_session(hollow: bool) -> int:
+def _run_session(hollow: bool, schedule: Callable[[Callable[[], object]], None] | None = None) -> int:
     existing = QApplication.instance()
     app = existing if isinstance(existing, QApplication) else QApplication(sys.argv[:1])
     if sys.platform == "linux":
@@ -202,5 +203,8 @@ def _run_session(hollow: bool) -> int:
         session = Session(app, store)
         owner.listen(session.add_block)
         owner.listen(partial(session.add_block, hollow=True), suffix="-hollow")
-        session.add_block(hollow=hollow)
+        if schedule:
+            schedule(partial(session.add_block, hollow=hollow))
+        else:
+            session.add_block(hollow=hollow)
         return app.exec()

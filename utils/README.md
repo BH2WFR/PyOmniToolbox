@@ -32,12 +32,14 @@ ownership and public exports.
 | [Tk text input](docs/tk_input.md) | TkTextInput | [tk_input.py](tk_input.py) |
 | [GUI theme colors](docs/qt.md#theme-colors) | Native text and button palettes, Qt theme detection and window palette previews, live text and emphasis styles, fluorescent text highlighting, color swatches | [gui_colors.py](gui_colors.py), [qt_styles.py](qt_styles.py) |
 | [Qt button icons](docs/qt.md#button-icons) | ButtonIcon | [qt_button_icons.py](qt_button_icons.py) |
+| [GUI application icons](docs/qt.md#application-icons) | icon_path, qt_app_icon | [app_icons](app_icons/) |
 | [Qt taskbar progress](docs/qt.md#taskbar-progress) | TaskbarProgress | [qt_taskbar.py](qt_taskbar.py) |
 | [Qt application setup and controls](docs/qt.md) | configure_qt_application, on_layout_metrics_change, set_compact_table_rows, set_bold, monospace_ui_font, with_cjk_fallbacks, show_cursor_tooltip, show_foreground_tool, show_nonactivating_tool, NoWheelComboBox, NoWheelSpinBox, NoWheelDoubleSpinBox, install_no_wheel_controls | [qt_widgets.py](qt_widgets.py) |
 | [Qt desktop sessions](docs/qt.md#desktop-sessions) | desktop_session, DesktopSession.listen | [qt_session.py](qt_session.py) |
 | [Window picking and region selection](docs/window_selection.md) | WindowTarget, WindowLookup, window_lookup, WindowPicker, WindowOutline, RegionFrame (explicit imports) | [window_target.py](window_target.py), [qt_window_picker.py](qt_window_picker.py), [qt_region_frame.py](qt_region_frame.py) |
-| [macOS tool windows](docs/qt.md) | order_window_front, include_in_app_expose, nonactivating_qt_session | [macos_windows.py](macos_windows.py) |
-| [macOS elevation and privacy permissions](docs/macos_permissions.md) | run_with_admin_dialog, desktop_command, run_automation, check_automation_result, MacAccess, has_access, require_access, request_microphone, ensure_usage_descriptions | [macos_permissions.py](macos_permissions.py) |
+| [macOS windows and Dock](docs/qt.md#macos-windows-and-dock) | order_window_front, include_in_app_expose, accessory_application, configure_overlay_panel, nonactivating_qt_session | [macos_windows.py](macos_windows.py) |
+| [macOS elevation and privacy permissions](docs/macos_permissions.md) | run_with_admin_dialog, desktop_command, run_automation, check_automation_result, MacAccess, has_access, require_access, request_microphone | [macos_permissions.py](macos_permissions.py) |
+| [macOS Swift helpers](docs/macos_permissions.md#swift-helpers) | start_swift_helper | [macos_swift.py](macos_swift.py) |
 | [Qt file-manager drops](docs/qt.md#file-manager-drops) | FileDropTarget, FileDropFilter | [qt_file_drops.py](qt_file_drops.py) |
 | [Qt clipboard text and file paths](docs/qt.md#clipboard-file-paths) | original_mime_text, file_selection_urls, local_file_paths, copied_path_from_text, copied_paths_from_text, read_clipboard_path_input, read_clipboard_paths, clipboard_file_paths | [qt_clipboard.py](qt_clipboard.py) |
 | [Qt images](docs/qt.md#image-operations) | qimage_from_pillow, copy_image_to_clipboard, save_png | [qt_images.py](qt_images.py) |

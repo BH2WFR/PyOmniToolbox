@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="blue" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#40AFFF"/>
+      <stop offset="1" stop-color="#1953CF"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#28D6A4"/>
+      <stop offset="1" stop-color="#00836E"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#345483"/>
+      <stop offset="1" stop-color="#132E59"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="30" height="27" rx="6" fill="url(#navy)" stroke="#fff" stroke-width="5.2"/>
+  <rect x="6" y="6" width="30" height="27" rx="6" fill="url(#navy)"/>
+  <rect x="6" y="6" width="30" height="22" rx="6" fill="url(#blue)"/>
+  <path d="M14 21L21 13L28 21M21 14V24" fill="none" stroke="#fff" stroke-width="3.2"/>
+  <rect x="28" y="31" width="30" height="27" rx="6" fill="url(#navy)" stroke="#fff" stroke-width="5.2"/>
+  <rect x="28" y="31" width="30" height="27" rx="6" fill="url(#navy)"/>
+  <rect x="28" y="31" width="30" height="22" rx="6" fill="url(#green)"/>
+  <path d="M36 40L43 48L50 40M43 47V37" fill="none" stroke="#fff" stroke-width="3.2"/>
+  <path d="M43 12H48Q54 12 54 18V23M49 19L54 24L59 19M21 52H16Q10 52 10 46V41M5 45L10 40L15 45" fill="none" stroke="#fff" stroke-width="7.4"/>
+  <path d="M43 12H48Q54 12 54 18V23M49 19L54 24L59 19M21 52H16Q10 52 10 46V41M5 45L10 40L15 45" fill="none" stroke="#F18210" stroke-width="3.8"/>
+</svg>

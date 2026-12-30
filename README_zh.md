@@ -240,7 +240,7 @@ brew install gromgit/fuse/ntfs-3g-mac
 | 工具名 | 用途 | 使用要求 |
 | --- | --- | --- |
 | [`ffmpeg-video-trimmer`](tools/multimedia/ffmpeg-video-trimmer.py) | **基于 FFmpeg 的视频剪辑工具**<br />按起止时间从视频中截取片段，并另存为新的视频文件。可去掉片头、片尾或只保留中间一段。不会裁剪画面范围。 | **依赖工具**: `ffmpeg` |
-| [`audio-recorder`](tools/multimedia/audio-recorder.py) | **(GUI) 麦克风录音与系统声音内录工具**<br />录制**来自麦克风的声音**或**电脑正在播放的声音**，可选择采样率、声道、编码质量、文件格式、保存方式。 | **macOS 系统内录需 macOS 13 或更高版本**<br />**Python 库**: `PySide6>=6.8`、`numpy`、`PyAudioWPatch`（Windows）、`pyobjc-framework-Cocoa`（macOS）<br />**依赖工具**: 支持 `fd` 的 `ffmpeg`（MP3 需 `libmp3lame`）。系统内录在 macOS 下需 `Swift`，在 Linux 下需兼容 PulseAudio 的 `pactl` 和 `parec`。Linux 下定位已保存的文件需 `dbus-send` 和支持 FileManager1 的桌面环境<br />**macOS 授权**: 录制麦克风输入需麦克风权限，系统内录需屏幕录制权限 |
+| [`audio-recorder`](tools/multimedia/audio-recorder.py) | **(GUI) 麦克风录音与系统声音内录工具**<br />录制**来自麦克风的声音**或**电脑正在播放的声音**，可选择采样率、声道、编码质量、文件格式、保存方式。 | **macOS 系统内录需 macOS 13 或更高版本**<br />**Python 库**: `PySide6>=6.8`、`numpy`、`PyAudioWPatch`（Windows）、`pyobjc-framework-Cocoa`（macOS）、`pyobjc-framework-ScreenCaptureKit`、`pyobjc-framework-CoreMedia` 和 `pyobjc-framework-libdispatch`（macOS 系统内录）、`filelock`（macOS 麦克风辅助程序）<br />**依赖工具**: 支持 `fd` 的 `ffmpeg`（MP3 需 `libmp3lame`）。macOS 首次申请麦克风权限可能需要 `Swift`（Xcode 命令行工具）。Linux 系统内录需兼容 PulseAudio 的 `pactl` 和 `parec`。Linux 下定位已保存的文件需 `dbus-send` 和支持 FileManager1 的桌面环境<br />**macOS 授权**: 录制麦克风输入需麦克风权限，系统内录需屏幕录制权限 |
 | [`image-cropper`](tools/multimedia/image-cropper.py) | **基于 OpenCV 的图片批量裁剪工具**<br />指定裁剪区域后，就能从目录中的每张图片截取同一位置、相同大小的内容，来批量截取固定区域。 | **Python 库**: `opencv-python`、`numpy` |
 
 ### 文件系统与磁盘

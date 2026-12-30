@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="blue" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#40AFFF"/>
+      <stop offset="1" stop-color="#1953CF"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#28D6A4"/>
+      <stop offset="1" stop-color="#00836E"/>
+    </linearGradient>
+    <linearGradient id="orange" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#FFBD39"/>
+      <stop offset="1" stop-color="#EE620E"/>
+    </linearGradient>
+  </defs>
+  <path d="M14 5H38L51 18V24H25V58H14Q9 58 9 53V10Q9 5 14 5Z" fill="url(#blue)" stroke="#fff" stroke-width="5.2"/>
+  <path d="M14 5H38L51 18V24H25V58H14Q9 58 9 53V10Q9 5 14 5Z" fill="url(#blue)"/>
+  <path d="M37 5V15Q37 19 41 19H51V18L38 5Z" fill="#BCEBFF"/>
+  <rect x="19" y="21" width="11" height="11" rx="1.4" fill="url(#green)" stroke="#fff" stroke-width="3"/>
+  <rect x="19" y="21" width="11" height="11" rx="1.4" fill="url(#green)"/>
+  <rect x="33" y="22" width="10" height="10" rx="1.4" fill="url(#blue)" stroke="#fff" stroke-width="3"/>
+  <rect x="33" y="22" width="10" height="10" rx="1.4" fill="url(#blue)"/>
+  <rect x="47" y="24" width="9" height="9" rx="1.4" fill="url(#orange)" stroke="#fff" stroke-width="3"/>
+  <rect x="47" y="24" width="9" height="9" rx="1.4" fill="url(#orange)"/>
+  <rect x="19" y="35" width="11" height="11" rx="1.4" fill="url(#blue)" stroke="#fff" stroke-width="3"/>
+  <rect x="19" y="35" width="11" height="11" rx="1.4" fill="url(#blue)"/>
+  <rect x="33" y="36" width="10" height="10" rx="1.4" fill="url(#orange)" stroke="#fff" stroke-width="3"/>
+  <rect x="33" y="36" width="10" height="10" rx="1.4" fill="url(#orange)"/>
+  <rect x="49" y="38" width="8" height="8" rx="1.4" fill="url(#green)" stroke="#fff" stroke-width="3"/>
+  <rect x="49" y="38" width="8" height="8" rx="1.4" fill="url(#green)"/>
+  <rect x="22" y="49" width="9" height="9" rx="1.4" fill="url(#green)" stroke="#fff" stroke-width="3"/>
+  <rect x="22" y="49" width="9" height="9" rx="1.4" fill="url(#green)"/>
+  <rect x="36" y="50" width="8" height="8" rx="1.4" fill="url(#blue)" stroke="#fff" stroke-width="3"/>
+  <rect x="36" y="50" width="8" height="8" rx="1.4" fill="url(#blue)"/>
+  <rect x="52" y="52" width="7" height="7" rx="1.4" fill="url(#orange)" stroke="#fff" stroke-width="3"/>
+  <rect x="52" y="52" width="7" height="7" rx="1.4" fill="url(#orange)"/>
+</svg>

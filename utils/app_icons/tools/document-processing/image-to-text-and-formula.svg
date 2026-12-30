@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="blue" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#40AFFF"/>
+      <stop offset="1" stop-color="#1953CF"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#28D6A4"/>
+      <stop offset="1" stop-color="#00836E"/>
+    </linearGradient>
+    <linearGradient id="orange" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#FFBD39"/>
+      <stop offset="1" stop-color="#EE620E"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#345483"/>
+      <stop offset="1" stop-color="#132E59"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#EAF9FF"/>
+      <stop offset="1" stop-color="#99DBFF"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="8" width="50" height="44" rx="7" fill="url(#blue)" stroke="#fff" stroke-width="5.2"/>
+  <rect x="5" y="8" width="50" height="44" rx="7" fill="url(#blue)"/>
+  <rect x="10" y="13" width="40" height="33" rx="3" fill="url(#sky)"/>
+  <circle cx="21" cy="23" r="5" fill="url(#orange)" stroke="#fff" stroke-width="3"/>
+  <circle cx="21" cy="23" r="5" fill="url(#orange)"/>
+  <path d="M10 40L20 30L26 35L38 21L50 35V43Q50 46 47 46H13Q10 46 10 43Z" fill="url(#green)"/>
+  <path d="M26 38Q27 32 33 32H58V38H53V49Q53 53 59 50V56Q46 61 46 50V38H40Q40 53 34 58L28 54Q33 49 33 38Z" fill="url(#navy)" stroke="#fff" stroke-width="4.8"/>
+  <path d="M26 38Q27 32 33 32H58V38H53V49Q53 53 59 50V56Q46 61 46 50V38H40Q40 53 34 58L28 54Q33 49 33 38Z" fill="url(#navy)"/>
+</svg>

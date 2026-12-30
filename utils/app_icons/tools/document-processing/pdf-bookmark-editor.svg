@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="green" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#28D6A4"/>
+      <stop offset="1" stop-color="#00836E"/>
+    </linearGradient>
+    <linearGradient id="orange" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#FFBD39"/>
+      <stop offset="1" stop-color="#EE620E"/>
+    </linearGradient>
+  </defs>
+  <path d="M14 5H38L51 18V53Q51 58 46 58H14Q9 58 9 53V10Q9 5 14 5Z" fill="url(#green)" stroke="#fff" stroke-width="5.2"/>
+  <path d="M14 5H38L51 18V53Q51 58 46 58H14Q9 58 9 53V10Q9 5 14 5Z" fill="url(#green)"/>
+  <path d="M37 6V15Q37 20 42 20H50L50 23H41Q34 23 34 16V6Z" fill="#079177"/>
+  <path d="M37 5V15Q37 19 41 19H51V18L38 5Z" fill="#81F4CF"/>
+  <path d="M16 17H25M16 27H25M16 37H25M16 47H25" fill="none" stroke="#fff" stroke-width="3"/>
+  <path d="M31 19Q31 16 34 16H51Q54 16 54 19V57L42.5 48L31 57Z" fill="url(#orange)" stroke="#fff" stroke-width="5.2"/>
+  <path d="M31 19Q31 16 34 16H51Q54 16 54 19V57L42.5 48L31 57Z" fill="url(#orange)"/>
+  <path d="M38 24H47" fill="none" stroke="#fff" stroke-width="3"/>
+</svg>

@@ -10,9 +10,10 @@ import Foundation  # pyright: ignore[reportMissingImports]
 from Foundation import NSRect, NSSize  # pyright: ignore[reportMissingImports, reportAttributeAccessIssue]
 import objc  # pyright: ignore[reportMissingImports]
 
+from utils.app_icons import icon_path
 from utils.gui_colors import text_hex
 from utils.macos_permissions import MacAccess, require_access
-from utils.macos_windows import order_window_front
+from utils.macos_windows import accessory_application, configure_overlay_panel, order_window_front
 from .layout import (DEFAULT_SIZE, EXTRA_HEIGHT, MAC_EXTENDED, MAC_LABELS, MAC_ROWS, MINIMUM_SIZE, NUMPAD_KEYS,
                      TOOLBAR, TOOLBAR_DIVIDERS, TOOLBAR_TIPS, WINDOW_TITLE, frames, mac_frame_near_pointer, panel_width)
 from .macos import MacOutput
@@ -414,8 +415,11 @@ class PanelController(F.NSObject):
 def run(force_layer: LeftKeyMode | None = None, warning: str = "") -> int:
     import fcntl
 
-    app = A.NSApplication.sharedApplication()
-    app.setActivationPolicy_(A.NSApplicationActivationPolicyAccessory)
+    app = accessory_application()
+    if (svg := icon_path()) is not None:
+        image = A.NSImage.alloc().initWithContentsOfFile_(str(svg))
+        if image is not None:
+            app.setApplicationIconImage_(image)
     if warning:
         alert = A.NSAlert.alloc().init()
         alert.setMessageText_(WINDOW_TITLE)
@@ -453,9 +457,7 @@ def create_panel() -> KeyboardPanel:
     panel.setHidesOnDeactivate_(False)
     panel.setBecomesKeyOnlyIfNeeded_(True)
     panel.setLevel_(A.NSFloatingWindowLevel)
-    panel.setCollectionBehavior_(A.NSWindowCollectionBehaviorCanJoinAllSpaces
-                                 | A.NSWindowCollectionBehaviorFullScreenAuxiliary
-                                 | A.NSWindowCollectionBehaviorFullScreenDisallowsTiling)
+    configure_overlay_panel(panel, extra_behavior=A.NSWindowCollectionBehaviorFullScreenDisallowsTiling)
     panel.standardWindowButton_(A.NSWindowZoomButton).setEnabled_(False)
     return panel
 

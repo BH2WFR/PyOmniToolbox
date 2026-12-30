@@ -84,8 +84,9 @@ center and resizable edges. `background_color` configures its fill. The frame
 repairs its input mask on show, resize and device-pixel-ratio changes. Windows
 hollow frames use manual dragging to preserve the typing target. Cocoa panels
 keep their native inactive-window cursor tracking and fullscreen/Spaces behavior.
-For a standalone macOS overlay use the existing
-[`nonactivating_qt_session()` setup](qt.md).
+For a standalone macOS overlay, schedule first display through
+[`nonactivating_qt_session()`](qt.md#macos-windows-and-dock).
+RegionFrame uses `configure_overlay_panel()` for Spaces and App Exposé behavior.
 
 Region frames also support Linux desktops under the same compositor constraints
 as Screen Mask. The mask tool owns its menus, settings, initial placement and

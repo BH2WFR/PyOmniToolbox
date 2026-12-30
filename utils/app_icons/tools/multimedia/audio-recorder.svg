@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="green" x1="0" y1="0" x2="0.25" y2="1">
+      <stop stop-color="#28D6A4"/>
+      <stop offset="1" stop-color="#00836E"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 45V56M23 56H41M14 28V31A18 18 0 0 0 50 31V28" fill="none" stroke="#fff" stroke-width="9"/>
+  <path d="M32 45V56M23 56H41M14 28V31A18 18 0 0 0 50 31V28" fill="none" stroke="#153462" stroke-width="4.8"/>
+  <rect x="21" y="5" width="22" height="36" rx="11" fill="url(#green)" stroke="#fff" stroke-width="4.4"/>
+  <rect x="21" y="5" width="22" height="36" rx="11" fill="url(#green)"/>
+  <path d="M22 16H27M37 16H42" fill="none" stroke="#fff" stroke-width="2.5"/>
+  <path d="M22 23H27M37 23H42" fill="none" stroke="#fff" stroke-width="2.5"/>
+  <path d="M22 30H27M37 30H42" fill="none" stroke="#fff" stroke-width="2.5"/>
+  <path d="M7 18V24M14 13V21M50 13V21M57 18V24" fill="none" stroke="#fff" stroke-width="6.5"/>
+  <path d="M7 18V24M14 13V21M50 13V21M57 18V24" fill="none" stroke="#F08A13" stroke-width="3.5"/>
+</svg>
