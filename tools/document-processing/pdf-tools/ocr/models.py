@@ -118,7 +118,7 @@ def download(model: Model, control: TaskControl) -> Path:
     if model.bundled:
         raise ValueError("Bundled models are read-only; repair the RapidOCR installation instead.")
     destination = model_path(model)
-    destination.parent.mkdir(parents=True, exist_ok=True)
+    Paths.create_output_directory(destination.parent)
     control.checkpoint()
     with Paths.staging_directory(destination.parent, "download") as folder:
         staged = folder / model.filename

@@ -1012,7 +1012,7 @@ class Input:
                 )
                 if create == "create":
                     try:
-                        os.makedirs(parent_dir, exist_ok=True)
+                        Paths.create_output_directory(parent_dir)
                         print(f"{FLGreen}Created: {FGray}{parent_dir}{CRst}")
                         if path_type == "dir":
                             return user_path, False

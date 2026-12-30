@@ -22,6 +22,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import pymupdf
 
 from test_pdf_binarize import ROOT, engine_settings, make_source, objects, raster, workflow
+from utils import Paths
 
 regions = engine_settings.regions
 
@@ -781,6 +782,20 @@ class ScanRegionsTests(unittest.TestCase):
         self.assertEqual(set(json.loads(exported.read_text(encoding="utf-8"))["pages"]), {"2"})
         self.assertEqual([p.name for p in annotated.iterdir()], ["page-0002.png"])
         self.assertEqual(self.source.read_bytes(), original)
+
+    def test_review_directories_distinguish_private_and_published_files(self) -> None:
+        for private in (True, False):
+            folder = self.folder / ("draft" if private else "published")
+            settings = regions._Settings(preview_dir=folder)
+            with (contextlib.redirect_stdout(io.StringIO()),
+                  patch.object(Paths, "create_output_directory", wraps=Paths.create_output_directory) as create):
+                workflow._publish_region_files(self.source, self.folder / "result.pdf", 3, settings,
+                                               {}, {0: b"preview"}, private=private)
+            if private:
+                create.assert_not_called()
+            else:
+                create.assert_called_once_with(folder, exclusive=True)
+            self.assertEqual((folder / "page-0001.png").read_bytes(), b"preview")
 
     def test_invalid_sidecars_prevent_rendering_and_output_overwrite(self) -> None:
         path = self.config({})

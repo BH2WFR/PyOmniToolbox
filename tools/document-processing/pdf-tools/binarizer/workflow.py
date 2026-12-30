@@ -69,6 +69,7 @@ def _prepare_region_files(
 def _publish_region_files(
     input_path: Path, output_path: Path, page_count: int, settings: regions._Settings,
     records: dict[int, tuple[regions._Region, ...]], annotations: dict[int, bytes],
+    *, private: bool = False,
 ) -> None:
     """Publish optional review artifacts after a successful PDF; never overwrite."""
     try:
@@ -76,7 +77,10 @@ def _publish_region_files(
             regions._write_config(settings.export, input_path, page_count, records)
             print(f"{FLGreen}Region configuration saved to:{CRst} {FGray}{settings.export}{CRst}")
         if settings.preview_dir:
-            settings.preview_dir.mkdir(exist_ok=False)
+            if private:
+                settings.preview_dir.mkdir()
+            else:
+                Paths.create_output_directory(settings.preview_dir, exclusive=True)
             for index, png in sorted(annotations.items()):
                 path = settings.preview_dir / f"page-{index + 1:04d}.png"
                 with open(path, "xb", opener=Paths.output_opener) as stream:

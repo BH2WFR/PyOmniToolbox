@@ -13,6 +13,9 @@ import threading
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 from utils import *  # noqa: E402
 
+if typing.TYPE_CHECKING:
+    from PIL.Image import Image as PillowImage
+
 HELP = f"""{FLYellow}DOCUMENT SCREENSHOT{CRst}
 
 Automatically turn document pages and save screenshots of a selected screen region.
@@ -29,6 +32,11 @@ Respect copyright and access restrictions.
 
 if __name__ == "__main__" and sys.argv[1:] in (["--help"], ["-h"]):
     Console.print_help_and_exit(HELP)
+
+
+def _save_screenshot(image: "PillowImage", path: str, compression_level: int) -> None:
+    with open(path, "wb", opener=Paths.output_opener) as stream:
+        image.save(stream, format="PNG", optimize=True, compress_level=compression_level)
 
 
 def main() -> int:
@@ -319,7 +327,7 @@ def main() -> int:
                     path = os.path.join(Config.output_dir, f"screenshot_{i+1}.png")
                     img_pil = Image.frombytes("RGB", img.size, img.rgb)
                     img_processed = image_color_processing(img_pil, Config.compression_mode)
-                    img_processed.save(path, optimize=True, compress_level=Config.compression_level)
+                    _save_screenshot(img_processed, path, Config.compression_level)
 
                 captured_count += 1
                 progress.status(os.path.basename(path))

@@ -27,6 +27,7 @@ Implementation: [environment.py](../environment.py), [system.py](../system.py), 
 | Expand typed or pasted path patterns | `Paths.expand_input_patterns(paths)` yields existing literal names first, expands variables and globs, and keeps unmatched patterns for reporting. Run it in a worker for GUI inputs. Pass native file selections directly to their consumer. |
 | Compare entries in a source list | `Paths.entry_comparison_keys(paths, cancelled=...)` pairs each normalized absolute path with a comparison key. On POSIX it resolves each distinct parent once per call and keeps the final name, including a symlink or hard-link name. On Windows it uses native case normalization. Run it in a worker and keep the first input spelling for display and operations. |
 | Locate downloaded resource packs | `Paths.dependencies_directory() -> Path` returns `deps/` under the source project root or beside a standalone executable. Callers select the resource subdirectory and create it when writing. |
+| Create an output directory | `Paths.create_output_directory(path)` creates missing parents and accepts an existing directory. Pass `exclusive=True` to create just the last directory and reject an occupied name. |
 | Create an output file | `open(path, "xb", opener=Paths.output_opener)` uses normal file permissions. Text modes and authorized overwrite modes also work. Under sudo, only newly created files pass to the invoking user. |
 | Stage a result for rename or replacement | `with Paths.staging_directory(parent, prefix) as stage:` yields a unique directory under the destination parent and removes leftovers on exit. Use a short filename prefix. |
 | Set ownership for a native writer | `Paths.set_output_owner(fd)` gives a newly created file to the sudo invoker by open descriptor. Use only with a fresh output such as a Qt save file, never an existing input. |
@@ -65,6 +66,13 @@ into place in private temporary directories. On POSIX the staging directory
 is private. Output files use the normal creation mode subject to the umask
 and default ACL. Under sudo, Paths reuses the account lookup in
 [`config.py`](../config.py) and retains the file's group.
+
+Create final output and resource directories with `Paths.create_output_directory()`.
+On macOS and Linux under sudo, the invoking user creates every missing
+component with the inherited umask. The user needs permission to create
+directories in the existing parent. This leaves existing ownership and
+permissions intact. Create private draft directories in the working
+process so it can use its own restricted temporary workspace.
 
 The macOS permission methods delegate native checks to
 [`macos_permissions`](macos_permissions.md). GUI tools handle deferred privacy

@@ -73,6 +73,11 @@ Misplaced quotes such as `a "n" c`, incomplete wrappers and multiple colons
 on Windows are errors even with `validate_exists=False`. Empty quoted input
 prompts again for a single path and is skipped in a list.
 
+When the user agrees to create a missing directory, `resolve_output_path()`
+and `choose_document_output()` use
+[`Paths.create_output_directory()`](runtime.md#ownership-and-invariants)
+so the invoking account can manage the new directory even under sudo.
+
 `resolve_input_paths_multi()` checks every line for spaces and tabs outside
 quoted paths. On Linux and macOS, an odd number of backslashes protects the
 next space or tab. Escaped separators stay in the field even when keeping

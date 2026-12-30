@@ -14,6 +14,7 @@ import pymupdf
 from test_pdf_ocr import ROOT, Settings, Result, Token, TextLayer, Worker
 from personal_pdf_tools.ocr import local_formula, models
 from personal_pdf_tools.common.task_control import Cancelled, TaskControl
+from utils import Paths
 
 
 class ModelLocationTests(unittest.TestCase):
@@ -63,6 +64,14 @@ class ModelTests(unittest.TestCase):
         self.assertTrue(progress)
         models.delete(self.model)
         self.assertFalse(path.exists())
+
+    def test_first_model_creates_user_cache(self) -> None:
+        cache = self.folder / "deps" / "ocr-models"
+        with (patch.object(models, "cache_directory", return_value=cache), self.response(self.content),
+              patch.object(Paths, "create_output_directory", wraps=Paths.create_output_directory) as create):
+            output = models.download(self.model, TaskControl())
+        create.assert_called_once_with(cache)
+        self.assertEqual(output.read_bytes(), self.content)
 
     def test_cancel_during_download_cleans_stage_preserves_old_model(self) -> None:
         path = models.model_path(self.model)

@@ -191,13 +191,15 @@ def _run_session(hollow: bool) -> int:
     if sys.platform == "linux":
         app.setDesktopFileName("screen-mask")
     directory = ConfigStore.directory()
-    directory.mkdir(parents=True, exist_ok=True)
+    store = ConfigStore("screen-mask.yaml")
+    if not directory.is_dir():
+        store.ensure()
     suffix = "-hollow" if hollow else ""
     with desktop_session("personal-screen-mask", suffix=suffix, lock_directory=directory) as owner:
         if owner is None:
             return 0
         configure_qt_application(app)
-        session = Session(app, ConfigStore("screen-mask.yaml"))
+        session = Session(app, store)
         owner.listen(session.add_block)
         owner.listen(partial(session.add_block, hollow=True), suffix="-hollow")
         session.add_block(hollow=hollow)

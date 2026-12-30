@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import cast
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from utils import Paths
 from utils.qt_button_icons import ButtonIcon
 from ..common.jobs import JobRunner
 from ..common.protocol import Json
@@ -83,7 +84,7 @@ class ModelDialog(QtWidgets.QDialog, Ui_ModelDialog):
     def _open_folder(self) -> None:
         path = Path(self.directory)
         try:
-            path.mkdir(parents=True, exist_ok=True)
+            Paths.create_output_directory(path)
             if not QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(path))):
                 raise OSError("The system could not open the model folder.")
         except OSError as exc:

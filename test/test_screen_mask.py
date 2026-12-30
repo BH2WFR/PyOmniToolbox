@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QApplication, QColorDialog, QMenu, QPushButton, QS
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools" / "others"))
-from screen_mask.app import Mask, Session
+from screen_mask.app import Mask, Session, run
 from utils import ConfigStore, System
 from utils.qt_widgets import configure_qt_application
 
@@ -67,6 +67,16 @@ class ScreenMaskTests(unittest.TestCase):
         self.addCleanup(directory_patch.stop)
         self.session = Session(self.app, ConfigStore("screen-mask.yaml"))
         self.addCleanup(self.session.close_all)
+
+    def test_first_launch_uses_store_before_session_lock(self) -> None:
+        directory = ConfigStore.directory() / "fresh"
+        with (patch.object(ConfigStore, "directory", return_value=directory),
+              patch("screen_mask.app.desktop_session") as session):
+            session.return_value.__enter__.return_value = None
+            self.assertEqual(run(), 0)
+        self.assertEqual(session.call_args.kwargs["lock_directory"], directory)
+        self.assertTrue((directory / "screen-mask.yaml.lock").is_file())
+        self.assertEqual((directory / "screen-mask.yaml").read_bytes(), b"")
 
     @staticmethod
     def use_menu(block: Mask, interact: Callable[[QMenu], None]) -> None:

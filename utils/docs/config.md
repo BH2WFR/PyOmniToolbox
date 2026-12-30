@@ -39,7 +39,12 @@ On Linux, the child process receives the account's UID, GID and group list.
 The parent holds the same sidecar lock as ordinary callers while it runs an
 `edit()` callback. The callback retains the caller's privileges. The shared
 directory resolver returns a path only; callers writing other assets there
-are responsible for their own I/O. A root session without a sudo invoker
+are responsible for their own I/O. If a tool needs the directory for a session
+lock before loading settings, call the store's `ensure()` when it is missing.
+The account runner uses a private umask for settings. Only
+[`Paths.create_output_directory()`](runtime.md#ownership-and-invariants)
+requests the inherited umask for final output directories.
+A root session without a sudo invoker
 continues to use its own home. An invalid or unknown `SUDO_UID` raises
 `ValueError`. Existing files in root's configuration directory are not migrated.
 

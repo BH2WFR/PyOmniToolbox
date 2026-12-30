@@ -70,7 +70,8 @@ def imwrite_unicode(path: str | Path, img: ImageArray, params: list[int] | None 
 	ok, buf = cv2.imencode(p.suffix, img, params or [])
 	if not ok:
 		return False
-	buf.tofile(p)                          # 支持中文路径
+	with open(p, "wb", opener=Paths.output_opener) as stream:
+		stream.write(memoryview(buf))
 	return True
 
 def load_images_from_directory(directory : str) -> list[Image]:
@@ -113,11 +114,13 @@ def crop_image(img: Image, region: Region) -> None:
 def save_cropped_image(img: Image, output_dir: str) -> None:
 	if img.cropped_image is None or not img.image_name:
 		return
-	if not os.path.isdir(output_dir):
-		os.makedirs(output_dir, exist_ok=True)
 	output_path = os.path.join(output_dir, img.image_name)
-	# cv2.imwrite(output_path, img.cropped_image)
-	imwrite_unicode(output_path, img.cropped_image)
+	try:
+		imwrite_unicode(output_path, img.cropped_image)
+	except FileNotFoundError:
+		# Direct callers may omit the batch's initial directory creation.
+		Paths.create_output_directory(output_dir)
+		imwrite_unicode(output_path, img.cropped_image)
 
 
 def main() -> int:
@@ -155,7 +158,7 @@ def main() -> int:
             return 1
         else:
             try:
-                os.makedirs(output_directory, exist_ok=True)
+                Paths.create_output_directory(output_directory)
                 print(f"{FLGreen}Output directory created successfully. ({output_directory}){CRst}\n")
             except Exception as e:
                 print(f"{FLRed}Failed to create output directory: {e}. EXIT...{CRst}\n")

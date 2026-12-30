@@ -56,8 +56,8 @@ class _ConfigUser:
             raise ValueError(f"Invalid home directory for sudo user {uid}.")
         return cls(home, account.pw_uid, account.pw_gid, account.pw_name)
 
-    def run(self, command: list[str], data: bytes = b"") -> bytes:
-        """Perform filesystem operations as the account, including through symlinks."""
+    def run(self, command: list[str], data: bytes = b"", *, umask: int = 0o077) -> bytes:
+        """Run as the account, defaulting to private settings. Use -1 to inherit the umask."""
         uid = gid = groups = None
         if sys.platform == "darwin":
             # Let macOS initialize group membership; the directory-service list can
@@ -67,7 +67,7 @@ class _ConfigUser:
             uid, gid = self.uid, self.gid
             groups = os.getgrouplist(self.name, gid)
         result = subprocess.run(command, input=data, capture_output=True, cwd="/", user=uid,
-                                group=gid, extra_groups=groups, umask=0o077,
+                                group=gid, extra_groups=groups, umask=umask,
                                 env={"PATH": os.defpath, "HOME": str(self.home)})
         if result.returncode:
             raise OSError(result.stderr.decode(errors="replace").strip() or "User configuration I/O failed.")

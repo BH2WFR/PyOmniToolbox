@@ -201,7 +201,8 @@ def export_project(project: Project, output: Path, password: str = "", *,
             raise ValueError("The source changed during processing. Its replacement was cancelled.")
         _publish(staged, output, cancel, private or overwrite or replace_source, checkpoint)
     if review.export or review.preview_dir:
-        workflow._publish_region_files(project.source, output, project.page_count, review, records, annotations)
+        workflow._publish_region_files(project.source, output, project.page_count, review, records, annotations,
+                                       private=private)
 
 
 def _save_review_files(draft: Path, output: Path) -> None:
@@ -212,7 +213,7 @@ def _save_review_files(draft: Path, output: Path) -> None:
     annotations = Paths.document_output(draft, "regions", extension="", check_existing=False)
     if annotations.is_dir():
         target = Paths.document_output(output, "regions", extension="")
-        target.mkdir()
+        Paths.create_output_directory(target, exclusive=True)
         for image in annotations.glob("page-*.png"):
             _publish(image, target / image.name, None)
 

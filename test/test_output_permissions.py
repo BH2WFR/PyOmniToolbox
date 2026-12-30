@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,45 @@ class OutputPermissionTests(unittest.TestCase):
     def setUp(self) -> None:
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(ConfigStore, "user_home", return_value=self.home))
+
+    def test_output_directory_creation_and_conflicts(self) -> None:
+        destination = self.home / "missing parent" / "输出"
+        with self.assertRaises(OSError):
+            Paths.create_output_directory(destination, exclusive=True)
+        self.assertFalse(destination.parent.exists())
+        Paths.create_output_directory(destination)
+        original = destination.stat()
+        Paths.create_output_directory(destination)
+        self.assertTrue(os.path.samestat(original, destination.stat()))
+        with self.assertRaises(FileExistsError):
+            Paths.create_output_directory(destination, exclusive=True)
+        occupied = destination / "file"
+        occupied.write_bytes(b"existing")
+        with self.assertRaises(FileExistsError):
+            Paths.create_output_directory(occupied)
+        self.assertEqual(occupied.read_bytes(), b"existing")
+
+    def test_image_writers_use_output_permissions(self) -> None:
+        import numpy as np
+        from PIL import Image
+
+        tools = Path(__file__).resolve().parents[1] / "tools"
+        with patch.object(sys, "path", sys.path.copy()):
+            crop = runpy.run_path(str(tools / "multimedia/image-cropper.py"))
+            screenshot = runpy.run_path(str(tools / "document-processing/document-screenshot.py"))
+        cropped, captured = self.home / "裁剪.png", self.home / "page.png"
+        with patch.object(Paths, "output_opener", wraps=Paths.output_opener) as opener:
+            self.assertTrue(crop["imwrite_unicode"](cropped, np.zeros((3, 4), dtype=np.uint8)))
+            with Image.new("RGB", (4, 3)) as source:
+                screenshot["_save_screenshot"](source, str(captured), 6)
+        self.assertEqual([call.args[0] for call in opener.call_args_list], [str(cropped), str(captured)])
+        folder = self.home / "new" / "images"
+        image_data = crop["Image"](cropped_image=np.zeros((3, 4), dtype=np.uint8), image_name=cropped.name)
+        crop["save_cropped_image"](image_data, str(folder))
+        for path in (cropped, captured, folder / cropped.name):
+            with Image.open(path) as image:
+                image.load()
+                self.assertEqual(image.size, (4, 3))
 
     @unittest.skipUnless(sys.platform == "win32", "Windows access rules")
     def test_migration_and_replacement_inherit_like_ordinary_creation(self) -> None:
@@ -85,3 +125,29 @@ class OutputPermissionTests(unittest.TestCase):
         self.assertEqual(output.stat().st_uid, user.uid)
         user.run(["/bin/sh", "-ec", 'test -r "$1" && echo updated > "$1"', "check", str(output)])
         self.assertEqual(output.read_bytes(), b"updated\n")
+
+    @unittest.skipUnless(os.name == "posix" and os.geteuid() == 0, "requires a POSIX root process")
+    def test_sudo_directory_tree_allows_user_replacement(self) -> None:
+        import pwd
+
+        account = pwd.getpwnam("nobody")
+        user = _ConfigUser(self.home, account.pw_uid, account.pw_gid, account.pw_name)
+        os.chown(self.home, user.uid, user.gid)
+        existing = self.home / "existing"
+        existing.mkdir()
+        cache = self.home / "new parent" / "cache"
+        review = cache / "review"
+        with patch.object(_ConfigUser, "sudo_invoker", return_value=user):
+            Paths.create_output_directory(existing)
+            self.assertEqual(existing.stat().st_uid, 0)
+            Paths.create_output_directory(cache)
+            Paths.create_output_directory(review, exclusive=True)
+            with self.assertRaises(FileExistsError):
+                Paths.create_output_directory(review, exclusive=True)
+            with open(review / "result", "xb", opener=Paths.output_opener) as stream:
+                stream.write(b"initial")
+        for directory in (cache.parent, cache, review):
+            self.assertEqual(directory.stat().st_uid, user.uid)
+        user.run(["/bin/sh", "-ec", 'cd "$1" && test -w result && echo updated > next && mv -f next result',
+                  "check", str(review)])
+        self.assertEqual((review / "result").read_bytes(), b"updated\n")

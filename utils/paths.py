@@ -17,6 +17,30 @@ from .config import _ConfigUser
 
 class Paths:
     @staticmethod
+    def create_output_directory(path: str | os.PathLike[str], *, exclusive: bool = False) -> None:
+        """Create an output tree as the invoking user, leaving existing directories intact.
+
+        With exclusive=True, create only the final directory and raise
+        FileExistsError if the name is already taken.
+        """
+        directory = Path(path)
+        user = _ConfigUser.sudo_invoker()
+        if user is None:
+            directory.mkdir(parents=not exclusive, exist_ok=not exclusive)
+            return
+        if not exclusive and directory.is_dir():
+            return
+        # Create as the user so every missing parent has the correct owner.
+        # Changing ownership by path after mkdir could affect a swapped entry.
+        command = ["/bin/mkdir"] if exclusive else ["/bin/mkdir", "-p"]
+        try:
+            user.run([*command, str(directory.absolute())], umask=-1)
+        except OSError as exc:
+            if os.path.lexists(directory):
+                raise FileExistsError(f"Output path already exists: {directory}") from exc
+            raise
+
+    @staticmethod
     def set_output_owner(fd: int) -> None:
         """Give a newly created output to the sudo invoker, retaining its group."""
         if sys.platform != "win32" and (user := _ConfigUser.sudo_invoker()) is not None:
