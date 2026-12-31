@@ -9,7 +9,7 @@ import sys
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from .app_icons import qt_app_icon
+from .app_icons import qt_app_icon, windows_app_id
 
 
 class _LayoutMetricsObserver(QtCore.QObject):
@@ -239,12 +239,29 @@ def monospace_ui_font() -> QtGui.QFont:
     return with_cjk_fallbacks(font)
 
 
+def _set_windows_app_id(entry: Path) -> None:
+    """Separate hosted tools before Explorer creates their first taskbar buttons."""
+    import ctypes
+
+    try:
+        set_id = ctypes.OleDLL("shell32").SetCurrentProcessExplicitAppUserModelID
+        set_id.argtypes = [ctypes.c_wchar_p]
+        set_id(windows_app_id(entry))
+    except OSError as exc:
+        # A shell integration failure must not prevent the tool from opening.
+        QtCore.qWarning(f"Cannot set the Windows taskbar identity: {exc}")
+
+
 def configure_qt_application(application: QtWidgets.QApplication, style: str | QtWidgets.QStyle = "Fusion") -> None:
     """Apply entry artwork, Fusion style, font fallbacks and wheel guards before constructing widgets."""
     if sys.argv and sys.argv[0]:
-        icon = qt_app_icon(Path(sys.argv[0]).resolve())
-        if icon is not None and application.windowIcon().cacheKey() != icon.cacheKey():
-            application.setWindowIcon(icon)
+        entry = Path(sys.argv[0]).resolve()
+        icon = qt_app_icon(entry)
+        if icon is not None:
+            if sys.platform == "win32" and application.platformName() == "windows":
+                _set_windows_app_id(entry)
+            if application.windowIcon().cacheKey() != icon.cacheKey():
+                application.setWindowIcon(icon)
     if application.platformName() in ("windows", "cocoa"):
         # Qt reports each rejected OpenType candidate at info level during font matching.
         QtCore.QLoggingCategory.setFilterRules("qt.text.font.db.info=false")

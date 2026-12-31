@@ -22,6 +22,7 @@ YAML files and lock files belong to that user. A direct root session without
 | `llm.yaml` | `active_source` selects the last URL; `sources` maps canonical endpoints to model/parameters and encrypted `api_key` / `balance_key`. `reasoning_effort` defaults to `auto` (enabled); `default` omits controls, `none` disables, or select a supported `minimal`/`low`/`medium`/`high`/`xhigh`/`max` level. Owned by utils.Llm. Startup/Load reads; Save/window close writes. |
 | `conda-env.txt` | One UTF-8 environment name for the shell wrappers when using Conda. Missing or blank selects `base`. Bundled and directly invoked Python bypass this file. |
 | `launcher.yaml` | `additional-paths` lists extra script directories (default empty). Relative paths use the repository root. The GUI saves `prefer-windows-terminal` (boolean, default `true`) here for console launches on Windows. |
+| `pyomni-gui.ico` | On Windows, **Install Shortcut** generates the Start menu icon from the launcher's SVG. Keep this file while the shortcut is installed. |
 | `launcher-config.patch.yaml` | User overrides apply after the project and optional private launcher rules. Mappings merge recursively. Lists and scalar values replace the merged defaults. |
 | `rclone-sync.yaml` | Actual task schema, or a redirect-only mapping to an external schema. |
 | `run-commands.yaml` | `command-runner` task schema, or a redirect-only mapping to an external schema. |

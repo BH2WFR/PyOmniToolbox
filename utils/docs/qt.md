@@ -109,6 +109,19 @@ Selected and disabled rows use native theme colors.
 directly to Python. On macOS this changes the running app's icon without
 renaming it, creating an application bundle or activating an overlay.
 
+On the Windows desktop, call `configure_qt_application` before showing the
+first window. For entries with artwork it sets the process AppUserModelID
+returned by `utils.app_icons.windows_app_id(entry)`. The ID follows the
+project-relative script path across installations and interpreters. Separate
+tools get separate taskbar buttons and instances of one tool share a button.
+Looking up icons for the launcher list leaves the process identity alone.
+
+The [Windows shortcut installer](../../launcher/shortcuts.py) uses the same
+`PyOmniToolbox.Launcher` ID and renders the launcher SVG into a multi-size ICO
+in the user configuration directory. Use **Install Shortcut** again to
+refresh an older Start menu link or update its artwork. Starting tools does
+not install shortcuts or write icon files.
+
 ## Button icons
 
 Import `ButtonIcon` from [qt_button_icons.py](../qt_button_icons.py) and bind

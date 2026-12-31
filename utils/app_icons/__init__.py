@@ -1,7 +1,8 @@
-"""Shared SVG artwork for project entries, including the launcher."""
+"""Shared artwork and Windows taskbar identities for project entries."""
 
 from functools import lru_cache
 from pathlib import Path
+import re
 import sys
 from typing import TYPE_CHECKING
 
@@ -12,6 +13,24 @@ if TYPE_CHECKING:
 _ARTWORK = Path(__file__).resolve().parent
 _ROOT = _ARTWORK.parents[1]
 _PRIVATE = Path("tools/private")
+
+
+def windows_app_id(entry: Path) -> str:
+    """Return the same AppUserModelID for an absolute project entry in any installation."""
+    relative = entry.relative_to(_ROOT).as_posix().lower()
+    if relative == "pyomni-gui.py":
+        return "PyOmniToolbox.Launcher"
+    # Keep the usual category and tool names legible in Windows diagnostics.
+    match = re.fullmatch(r"tools/([a-z]+(?:-[a-z]+)*)/([a-z]+(?:-[a-z]+)*)\.py", relative)
+    if match:
+        category, tool = (part.title().replace("-", "") for part in match.groups())
+        app_id = f"PyOmniToolbox.{category}.{tool}"
+        if len(app_id) <= 128:
+            return app_id
+
+    # Nested or nonstandard names must remain distinct within the Shell's length limit.
+    from hashlib import blake2s
+    return "PyOmniToolbox.Entry" + blake2s(relative.encode("utf-8"), digest_size=16).hexdigest()
 
 
 def icon_path(entry: Path | None = None) -> Path | None:

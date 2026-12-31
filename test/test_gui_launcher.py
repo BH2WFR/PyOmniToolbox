@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 import unittest
 from unittest.mock import Mock, call, patch
 from uuid import uuid4
@@ -22,9 +23,12 @@ from PySide6.QtTest import QSignalSpy, QTest
 from launcher import gui, process, shortcuts
 from launcher.process import ROOT, LaunchMode, split_arguments
 from utils import ConfigStore, macos_permissions
-from utils.app_icons import icon_path, qt_app_icon
+from utils.app_icons import icon_path, qt_app_icon, windows_app_id
 from utils.qt_styles import button_stylesheet, set_window_theme_palette, theme_text_color
 from utils.qt_widgets import configure_qt_application
+
+if TYPE_CHECKING:
+    from _win32typing import PyIPersistFile, PyIPropertyStore, PyIShellLink  # pyright: ignore[reportMissingModuleSource]
 
 
 class DesktopTests(unittest.TestCase):
@@ -727,6 +731,8 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
             tool = ROOT / "tools" / relative
             entries.append(tool if tool.is_file() else ROOT / "test" / relative)
 
+        ids = {windows_app_id(entry).lower() for entry in entries}
+        self.assertEqual(len(ids), len(entries))
         self.addCleanup(self.app.setWindowIcon, self.app.windowIcon())
         images: set[bytes] = set()
         for entry in entries:
@@ -749,6 +755,31 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
                 self.assertNotIn(pixels, images, entry.name)
                 images.add(pixels)
         self.assertIsNone(qt_app_icon(ROOT.parent / "tools" / "multimedia" / "audio-recorder.py"))
+
+    def test_windows_taskbar_identity_follows_the_entry(self) -> None:
+        launcher = ROOT / "pyomni-gui.py"
+        entry = ROOT / "tools/input-and-text/unicode-inspector.py"
+        self.assertEqual(windows_app_id(launcher), "PyOmniToolbox.Launcher")
+        self.assertEqual(windows_app_id(entry), "PyOmniToolbox.InputAndText.UnicodeInspector")
+        self.assertEqual(windows_app_id(entry), windows_app_id(entry.with_name(entry.name.upper())))
+        self.assertNotEqual(windows_app_id(entry), windows_app_id(ROOT / "tools/others" / entry.name))
+        unusual = ROOT / "tools" / ("long name " * 15) / entry.name
+        self.assertRegex(windows_app_id(unusual), r"^[A-Za-z0-9.]{1,128}$")
+        self.assertNotEqual(windows_app_id(unusual), windows_app_id(unusual.with_name("different.py")))
+
+        self.addCleanup(self.app.setWindowIcon, self.app.windowIcon())
+        with (patch.object(sys, "argv", [str(entry)]),
+              patch("utils.qt_widgets._set_windows_app_id") as set_id,
+              patch.object(sys, "platform", "win32"),
+              patch.object(self.app, "platformName", return_value="offscreen") as platform):
+            configure_qt_application(self.app)
+            platform.return_value = "windows"
+            qt_app_icon(launcher)
+            with patch.object(sys, "argv", [str(ROOT / "unknown.py")]):
+                configure_qt_application(self.app)
+            set_id.assert_not_called()
+            configure_qt_application(self.app)
+            set_id.assert_called_once_with(entry)
 
     def test_private_icons_stay_in_the_optional_repository(self) -> None:
         repository = ROOT / "tools" / "private"
@@ -1202,16 +1233,41 @@ with (patch.object(ConfigStore, 'directory', return_value=settings),
     @unittest.skipUnless(os.name == "nt", "Windows Shell Link")
     def test_windows_shortcut_target_and_refresh(self) -> None:
         import pythoncom
-        from win32com.shell import shell
+        from win32com import storagecon
+        from win32comext.propsys import propsys, pscon
+        from win32comext.shell import shell
         with tempfile.TemporaryDirectory() as temp:
+            settings = Path(temp) / "settings"
+            self.enterContext(patch.object(ConfigStore, "directory", return_value=settings))
             destination = shortcuts.windows_shortcut(Path(temp))
+            icon = settings / "pyomni-gui.ico"
+            modified = icon.stat().st_mtime_ns
             self.assertEqual(shortcuts.windows_shortcut(Path(temp)), destination)
-            link = pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None, pythoncom.CLSCTX_INPROC_SERVER,
-                                              shell.IID_IShellLink)
-            link.QueryInterface(pythoncom.IID_IPersistFile).Load(str(destination))
-            self.assertEqual(Path(link.GetPath(0)[0]), Path(sys.executable).with_name("pythonw.exe"))
+            self.assertEqual(icon.stat().st_mtime_ns, modified)
+            interface = pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None, pythoncom.CLSCTX_INPROC_SERVER,
+                                                   shell.IID_IShellLink)
+            link = cast("PyIShellLink", interface)
+            file = cast("PyIPersistFile", interface.QueryInterface(pythoncom.IID_IPersistFile))
+            file.Load(str(destination), storagecon.STGM_READ)
+            self.assertEqual(Path(link.GetPath(0, 260)[0]), Path(sys.executable).with_name("pythonw.exe"))
             self.assertEqual(split_arguments(link.GetArguments()), [str(ROOT / "pyomni-gui.py")])
             self.assertEqual(Path(link.GetWorkingDirectory()), ROOT)
+            self.assertEqual(link.GetIconLocation(260), (str(icon), 0))
+            props = cast("PyIPropertyStore", interface.QueryInterface(propsys.IID_IPropertyStore))
+            self.assertEqual(props.GetValue(pscon.PKEY_AppUserModel_ID).GetValue(),
+                             windows_app_id(ROOT / "pyomni-gui.py"))
+            buffer = QtCore.QBuffer()
+            buffer.setData(icon.read_bytes())
+            self.assertTrue(buffer.open(QtCore.QIODevice.OpenModeFlag.ReadOnly))
+            reader = QtGui.QImageReader(buffer, b"ico")
+            sizes = (16, 20, 24, 32, 40, 48, 64, 256)
+            self.assertEqual(reader.imageCount(), len(sizes))
+            for index, size in enumerate(sizes):
+                self.assertTrue(reader.jumpToImage(index))
+                frame = reader.read()
+                self.assertEqual(frame.size(), QtCore.QSize(size, size))
+                self.assertEqual(frame.pixelColor(0, 0).alpha(), 0)
+                self.assertEqual(frame.pixelColor(size // 2, size // 2).alpha(), 255)
 
     def test_mac_bundle_install_update_and_name_collision(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
