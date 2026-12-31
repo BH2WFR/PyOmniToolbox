@@ -17,6 +17,7 @@ from ..common.worker_io import run_output, save_draft
 from ..common.pdf_images import inspect_images
 from ..common.pixel_transfer import preview_reply
 from . import objects, regions, smart_crop, workflow
+from .preview_progress import PreviewProgress
 from .project import Config, Project, SKIP_ID, mapping, text_value
 from .settings import _Processing
 
@@ -35,10 +36,11 @@ def _processing(project: Project, config: Config) -> _Processing:
     return replace(config.processing, regions=replace(config.processing.regions, input=project.output.region_input))
 
 
-def _preview_document(project: Project, password: str,
-                      source: pymupdf.Document | None = None, *,
-                      crop_candidates: frozenset[int] | None = None,
-                      optimize_crops: bool = True) -> tuple[pymupdf.Document, tuple[regions._Region, ...]]:
+def _preview_document(
+    project: Project, password: str, source: pymupdf.Document | None = None, *,
+    crop_candidates: frozenset[int] | None = None, optimize_crops: bool = True,
+    progress: PreviewProgress | None = None,
+) -> tuple[pymupdf.Document, tuple[regions._Region, ...]]:
     """Process one isolated page. Single-page saves keep full crop compression."""
     index = project.current_page
     profile = project.profiles[project.assignments[index]]
@@ -59,7 +61,8 @@ def _preview_document(project: Project, password: str,
             config = profile.config
             overrides = _overrides(project, config)
             with closing(objects._Engine(preview, config.dpi, config.threshold, _processing(project, config), 1,
-                                         crop_candidates=crop_candidates, optimize_crops=optimize_crops)) as engine:
+                                         crop_candidates=crop_candidates, optimize_crops=optimize_crops,
+                                         preview=progress)) as engine:
                 boxes = engine.page(0, overrides.get(index))
         return preview, boxes
     except BaseException:
@@ -68,7 +71,7 @@ def _preview_document(project: Project, password: str,
 
 
 def _preview(project: Project, password: str, source: pymupdf.Document, request: dict[str, Json],
-             crop_candidates: frozenset[int] | None = None) -> dict[str, Json]:
+             crop_candidates: frozenset[int] | None = None, progress: PreviewProgress | None = None) -> dict[str, Json]:
     """Render originals directly; only processed results need a copied page."""
     original = project.show_original or project.assignments[project.current_page] == SKIP_ID
     boxes: tuple[regions._Region, ...] = ()
@@ -76,10 +79,12 @@ def _preview(project: Project, password: str, source: pymupdf.Document, request:
         page = source[project.current_page]
         if not original or project.region_boxes_active:
             document, boxes = _preview_document(replace(project, show_original=False), password, source,
-                                                crop_candidates=crop_candidates, optimize_crops=False)
+                                                crop_candidates=crop_candidates, optimize_crops=False, progress=progress)
             documents.enter_context(document)
             if not original:
                 page = document[0]
+        if progress:
+            progress.update("Preparing display")
         images = inspect_images(page)
         metadata: dict[str, Json] = {"page": project.current_page,
                 "page_size": [page.rect.width, page.rect.height],
@@ -271,14 +276,19 @@ class Worker:
             return self._save(request, send)
         project = Project.from_data(mapping(request.get("project"), "Document settings"))
         if operation == "preview":
+            progress = PreviewProgress(request, send) if request.get("cancel") else None
+            if progress:
+                progress.update("Reading page")
             document = self._source(project.source, password)
             if document.page_count != project.page_count:
                 raise ValueError("The PDF page count changed. Reopen the PDF.")
             profile = project.profiles[project.assignments[project.current_page]]
             if (self._crop_candidates is None and profile.config.processing.smart_crop
                     and (not project.show_original or project.region_boxes_active) and profile.id != SKIP_ID):
-                self._crop_candidates = smart_crop.single_use(document)
-            return _preview(project, password, document, request, self._crop_candidates)
+                if progress:
+                    progress.update("Checking shared images")
+                self._crop_candidates = smart_crop.single_use(document, progress.control.checkpoint if progress else None)
+            return _preview(project, password, document, request, self._crop_candidates, progress)
         if operation not in ("binarize", "export-page"):
             raise ValueError(f"Unknown operation: {operation}")
         output = Path(text_value(request.get("output"), "Output PDF"))

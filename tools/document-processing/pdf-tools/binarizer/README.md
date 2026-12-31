@@ -24,8 +24,18 @@ and 1-bit compression settings within the profile. **Output** applies to
 the entire document, including jobs that use both modes.
 
 Opening a PDF, turning pages or changing a setting that affects pixels
-refreshes the preview. Lossless codec and Flate level changes apply to the
-next conversion without rerunning the current preview.
+refreshes the preview. Pause for about 300 ms after typing a complete number
+or stepping through values. Release a dragged slider to apply its value.
+A burst of edits requests only the latest preview. Lossless codec and Flate
+level changes apply to the next conversion without rerunning the preview.
+
+The footer shows when a preview is pending and which processing step is
+running. A percentage measures the current step, such as rows processed
+by Sauvola. The moving indicator covers steps of unknown duration.
+**Updated** means the new page is on screen. Superseded previews stop
+between processing steps or strips. A running library call can finish first.
+Changing preview settings never cancels an export.
+
 **Show original** stays active across page turns. An amber label reminds you
 when it hides a processing change. **Region boxes** starts checked for each
 new PDF. It shows detected areas without enabling detection. Hover inside
@@ -77,6 +87,7 @@ after the PDF. A separate copy failure is reported in the save dialog.
 | --- | --- |
 | `app.py`, `panel.py` | Desktop window and grouped profile controls |
 | `project.py`, `worker.py` | Session profiles, validated worker messages and isolated processing |
+| `preview_progress.py` | Preview cancellation checks and progress reports |
 | `settings.py` | Immutable settings, defaults and validation |
 | `workflow.py` | Authentication, page skips, safe output and sidecar files |
 | `objects.py` | Resource isolation, transforms, image jobs and vector colors |

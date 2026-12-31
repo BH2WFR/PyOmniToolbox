@@ -59,6 +59,35 @@ class ProfileTests(unittest.TestCase):
         make_source(self.source)
         self.project = Project.create(self.source, 3)
 
+    def test_cancel_sauvola_mid_preview_and_reuse_worker(self) -> None:
+        worker = Worker()
+        self.addCleanup(worker.close)
+        marker = self.folder / "stop"
+        self.project.profiles[DEFAULT_ID].config = Config.from_values(
+            {"dpi_policy": "target", "mode": "sauvola", "supersampling": 2})
+        request = {"operation": "preview", "revision": 7, "cancel": str(marker), "project": self.project.to_data()}
+        stages = []
+
+        def cancel_at_first_strip(message: dict) -> None:
+            self.assertEqual(message["preview_revision"], 7)
+            stages.append(message["stage"])
+            if message["stage"] == "Sauvola":
+                self.assertEqual(message["stage_done"], 0)
+                self.assertGreater(message["stage_total"], 256)
+                marker.touch()
+
+        with self.assertRaises(Cancelled):
+            worker.run(request, cancel_at_first_strip)
+        self.assertEqual(stages[-1], "Sauvola")
+        marker.unlink()
+        updates = []
+        result = worker.run({**request, "revision": 8}, updates.append)
+        self.assertEqual(result["kind"], "preview")
+        self.assertEqual(result["revision"], 8)
+        self.assertTrue(all(item["preview_revision"] == 8 for item in updates))
+        self.assertTrue(any(item["stage"] == "Sauvola" and item["stage_done"] == item["stage_total"] > 0
+                            for item in updates))
+
     def test_image_occurrences_report_codec_effective_dpi_and_position(self) -> None:
         path = self.folder / "placements.pdf"
         with Image.new("RGB", (200, 100), "white") as image, io.BytesIO() as encoded:
@@ -952,6 +981,83 @@ class GuiTests(unittest.TestCase):
         slider.sliderReleased.emit()
         self.window.preview_timer.stop()
         self.assertEqual(spy.count(), 2)
+
+    def test_preview_debounces_typed_values_and_spin_steps(self) -> None:
+        window = self.window
+        panel = window.settings
+        spin = panel.threshold_editor
+        spin.setFocus()
+        self.application.processEvents()
+        with patch.object(window.runner, "start", wraps=window.runner.start) as start:
+            for number in ("150", "158", "162"):
+                spin.selectAll()
+                QtTest.QTest.keyClicks(spin, number)
+                QtTest.QTest.qWait(25)
+            start.assert_not_called()
+            self.assertIn("Preview pending", window.status.text())
+            wait_for(lambda: window._displayed_page == 0 and not window.runner.busy)
+            self.assertEqual(panel.config.threshold, 162)
+            self.assertEqual(start.call_count, 1)
+            self.assertEqual(window.task_buttons.progress_bar.text(), "Updated")
+            for _ in range(3):
+                QtTest.QTest.keyClick(spin, QtCore.Qt.Key.Key_Up)
+            self.assertEqual(panel.config.threshold, 165)
+            self.assertTrue(window.preview_timer.isActive())
+            self.assertEqual(start.call_count, 1)
+            wait_for(lambda: not window._preview_requested and not window.runner.busy)
+            self.assertEqual(start.call_count, 2)
+            self.assertIsNotNone(window.preview_cache.get(PreviewState.from_project(window.project)))
+        panel.regions_denoise_editor.click()
+        area = panel.regions_denoise_area_editor
+        previous = area.value()
+        QtTest.QTest.keyClick(area, QtCore.Qt.Key.Key_Up)
+        self.assertEqual(panel.config.processing.regions.denoise_area, previous + 1)
+
+    def test_close_during_pending_numeric_edit_does_not_restart_preview(self) -> None:
+        window = self.window
+        spin = window.settings.threshold_editor
+        spin.setFocus()
+        self.application.processEvents()
+        spin.selectAll()
+        QtTest.QTest.keyClicks(spin, "168")
+        self.assertTrue(window._preview_requested)
+        with patch.object(window.runner, "start") as start:
+            self.assertTrue(window.close())
+            spin.editingFinished.emit()
+            QtTest.QTest.qWait(360)
+            start.assert_not_called()
+        self.assertFalse(window.preview_timer.isActive())
+        self.assertFalse(window._preview_requested)
+
+    def test_superseded_preview_progress_and_reply_cannot_overwrite_new_edits(self) -> None:
+        window = self.window
+        panel = window.settings
+        window._schedule_preview(0)
+        window._start_preview()
+        self.assertTrue(window.runner.previewing)
+        workspace = Path(window._preview_workspace.name)
+        update = {"kind": "progress", "preview_revision": window._preview_revision,
+                  "stage": "Sauvola", "stage_done": 256, "stage_total": 1024}
+        window.runner.progress.emit(update)
+        bar = window.task_buttons.progress_bar
+        self.assertTrue(bar.isEnabled())
+        self.assertEqual((bar.value(), bar.maximum()), (256, 1024))
+        self.assertIn("Sauvola", window.status.text())
+        panel.threshold_editor.setValue(135)
+        panel.threshold_editor.editingFinished.emit()
+        self.assertTrue((workspace / "stop").exists())
+        self.assertTrue(window.preview_timer.isActive())
+        pending = window.status.text()
+        window.runner.progress.emit(update)
+        self.assertEqual(window.status.text(), pending)
+        self.assertNotEqual(bar.maximum(), 1024)
+        with patch.object(window, "_display_preview", wraps=window._display_preview) as display:
+            wait_for(lambda: window._displayed_page == 0 and not window.runner.busy and not window._preview_requested)
+            self.assertEqual(display.call_count, 1)
+            self.assertEqual(display.call_args.args[0].state.config.threshold, 135)
+        self.assertFalse(workspace.exists())
+        self.assertIsNone(window._preview_workspace)
+        self.assertEqual(bar.text(), "Updated")
 
     def test_real_worker_open_preview_and_repeated_profile_render(self) -> None:
         self.window.project = None

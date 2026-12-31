@@ -12,6 +12,7 @@ from PIL import Image, ImageFilter
 
 from ..common.image_stream import encode_bitonal
 from . import jbig2, regions, shaded
+from .preview_progress import PreviewProgress
 from .settings import *
 from .settings import _Processing, _BinarizeMode
 
@@ -63,7 +64,7 @@ def _window_mean(values: NDArray[np.float64], window: int) -> NDArray[np.float64
             - integral[window:, :-window] + integral[:-window, :-window]) / (window * window)
 
 
-def _sauvola(gray: Image.Image, window: int, k: float) -> Image.Image:
+def _sauvola(gray: Image.Image, window: int, k: float, preview: PreviewProgress | None = None) -> Image.Image:
     """Return a 1-bit Sauvola image, using reflected edges and bounded float strips.
 
     Input is an 8-bit grayscale image retained by the caller. R is fixed at 128.
@@ -75,6 +76,8 @@ def _sauvola(gray: Image.Image, window: int, k: float) -> Image.Image:
     padded = np.pad(values, ((radius, radius), (radius, radius)), mode="reflect")
     result = np.empty(values.shape, dtype=np.uint8)
     for start in range(0, gray.height, SAUVOLA_STRIP_ROWS):
+        if preview:
+            preview.update("Sauvola", start, gray.height)
         end = min(start + SAUVOLA_STRIP_ROWS, gray.height)
         strip = padded[start:end + window - 1].astype(np.float64)
         mean = _window_mean(strip, window)
@@ -82,6 +85,8 @@ def _sauvola(gray: Image.Image, window: int, k: float) -> Image.Image:
         variance = np.maximum(_window_mean(strip, window) - mean * mean, 0)
         cutoff = mean * (1 + k * (np.sqrt(variance) / SAUVOLA_R - 1))
         result[start:end] = (values[start:end] > cutoff).astype(np.uint8) * 255
+    if preview:
+        preview.update("Sauvola", gray.height, gray.height)
     with Image.fromarray(result) as binary_gray:
         return binary_gray.convert("1", dither=Image.Dither.NONE)
 
@@ -161,20 +166,23 @@ def _smooth_texture(gray: Image.Image, threshold: int) -> Image.Image:
     return Image.fromarray(np.where(mask, cv2.GaussianBlur(pixels, (5, 5), .9), pixels))
 
 
-def _threshold_image(gray: Image.Image, threshold: int, processing: _Processing) -> Image.Image:
+def _threshold_image(gray: Image.Image, threshold: int, processing: _Processing,
+                     preview: PreviewProgress | None = None) -> Image.Image:
     """Vote in the output grid. Resolve 50% coverage at the native sample size."""
     with ExitStack() as stack:
         if processing.smooth_texture and processing.mode is _BinarizeMode.FIXED:
             gray = stack.enter_context(_smooth_texture(gray, threshold))
         scale = processing.supersampling
         if scale == 1:
-            return _threshold_at_scale(gray, threshold, processing)
+            return _threshold_at_scale(gray, threshold, processing, preview)
         width, height = gray.size
         coverage = np.empty((height, width), dtype=np.uint8)
-        with _threshold_at_scale(gray, threshold, processing) as enlarged:
+        with _threshold_at_scale(gray, threshold, processing, preview) as enlarged:
             # Convert aligned strips instead of expanding the entire bit plane to 8 bits.
             rows = max(1, 4_000_000 // (width * scale * scale))
             for y in range(0, height, rows):
+                if preview:
+                    preview.update("Combining samples", y, height)
                 end = min(height, y + rows)
                 box = (0, y * scale, enlarged.width, end * scale)
                 with enlarged.crop(box) as band, band.convert("L") as samples:
@@ -186,12 +194,13 @@ def _threshold_image(gray: Image.Image, threshold: int, processing: _Processing)
             ties = coverage == 128
             if ties.any():
                 direct = replace(processing, supersampling=1)
-                with _threshold_at_scale(gray, threshold, direct) as original:
+                with _threshold_at_scale(gray, threshold, direct, preview) as original:
                     np.copyto(white, np.asarray(original), where=ties)
         return Image.fromarray(white)
 
 
-def _threshold_at_scale(gray: Image.Image, threshold: int, processing: _Processing) -> Image.Image:
+def _threshold_at_scale(gray: Image.Image, threshold: int, processing: _Processing,
+                        preview: PreviewProgress | None = None) -> Image.Image:
     """Threshold an internal Lanczos grid with scaled sharpening and Sauvola windows."""
     with ExitStack() as images:
         working = gray
@@ -204,10 +213,14 @@ def _threshold_at_scale(gray: Image.Image, threshold: int, processing: _Processi
         sampled = working
         scale = processing.supersampling
         if scale > 1:
+            if preview:
+                preview.update(f"Supersampling {scale}×")
             working = images.enter_context(working.resize(
                 (working.width * scale, working.height * scale), Image.Resampling.LANCZOS,
             ))
         if processing.sharpen:
+            if preview:
+                preview.update("Sharpening")
             working = images.enter_context(working.filter(ImageFilter.UnsharpMask(
                 radius=processing.sharpen_radius * scale, percent=processing.sharpen_percent,
                 threshold=SHARPEN_NOISE_THRESHOLD,
@@ -216,9 +229,11 @@ def _threshold_at_scale(gray: Image.Image, threshold: int, processing: _Processi
             window = processing.window * scale
             if window % 2 == 0:
                 window += 1
-            binary = _sauvola(working, window, processing.k)
+            binary = _sauvola(working, window, processing.k, preview)
             _restore_solid_rules(sampled, binary, processing.window, scale)
             return binary
+        if preview:
+            preview.update("Thresholding")
         threshold_lut = [0 if value < threshold else 255 for value in range(GRAY_LEVELS)]
         return working.point(threshold_lut, mode="1")
 
@@ -312,7 +327,7 @@ def _smooth_bitonal_edges(white: NDArray[np.uint8], limit: int, row_offset: int,
 
 
 def _reduce_bitonal(samples: NDArray[np.uint8], size: tuple[int, int],
-                    processing: _Processing = DEFAULT_PROCESSING) -> Image.Image:
+                    processing: _Processing = DEFAULT_PROCESSING, preview: PreviewProgress | None = None) -> Image.Image:
     """Reduce a borrowed MuPDF buffer to an independent 1-bit image."""
     if samples.shape == (size[1], size[0]):
         return Image.fromarray(samples > 127)
@@ -324,6 +339,8 @@ def _reduce_bitonal(samples: NDArray[np.uint8], size: tuple[int, int],
     result = np.empty(white.shape, dtype=np.bool_)
     rows = max(1, _EDGE_STRIP_PIXELS // size[0])
     for top in range(0, size[1], rows):
+        if preview:
+            preview.update("Smoothing edges", top, size[1])
         bottom = min(top + rows, size[1])
         start = max(0, top - _EDGE_HALO)
         strip = _smooth_bitonal_edges(white[start:bottom + _EDGE_HALO], limit, start, processing)
@@ -343,18 +360,22 @@ def _background(binary: Image.Image, processing: _Processing,
 
 
 def _encode_scan(samples: NDArray[np.uint8], size: tuple[int, int], box: tuple[int, int, int, int] | None,
-                 dpi: int, threshold: int, processing: _Processing, *, optimize_crops: bool) -> regions._Page:
+                 dpi: int, threshold: int, processing: _Processing, *, optimize_crops: bool,
+                 preview: PreviewProgress | None = None) -> regions._Page:
     """Reduce, optionally trim and encode detached scan pixels in one worker."""
-    binary = _reduce_bitonal(samples, size, processing)
+    if preview:
+        preview.update("Resampling")
+    binary = _reduce_bitonal(samples, size, processing, preview)
     if box is not None:
         with binary:
             binary = binary.crop(box)
-    return _encode_page(binary, dpi, threshold, processing, optimize_crops=optimize_crops)
+    return _encode_page(binary, dpi, threshold, processing, optimize_crops=optimize_crops, preview=preview)
 
 
 def _encode_page(
     rendered: Image.Image, dpi: int, threshold: int, processing: _Processing = DEFAULT_PROCESSING,
     overrides: tuple[regions._Region, ...] | None = None, *, optimize_crops: bool = True,
+    preview: PreviewProgress | None = None,
 ) -> regions._Page:
     """Threshold a rendered image and encode its layers independently.
 
@@ -363,6 +384,8 @@ def _encode_page(
     """
     settings = processing.regions
     with rendered, ExitStack() as images:
+        if preview:
+            preview.update("Encoding image" if processing.recompress else "Analyzing image")
         if processing.recompress:
             base, candidate = _background(rendered, processing, optimize_crops)
             return regions._Page(base, dpi, (), (), candidate=candidate)
@@ -375,10 +398,12 @@ def _encode_page(
                 box = regions._pixel_box(region.rect, rendered.size)
                 with rendered.crop(box) as crop, _lettering(crop) as ink:
                     gray.paste(ink, box)
-        binary = images.enter_context(_threshold_image(gray, threshold, processing))
+        binary = images.enter_context(_threshold_image(gray, threshold, processing, preview))
         layers: list[regions._Layer] = []
         results: list[regions._Layer | None] = []
         for region in boxes:
+            if preview:
+                preview.update("Processing regions")
             if region.color_text is regions._ColorTextMode.BINARY:
                 results.append(None)
                 continue
@@ -399,9 +424,13 @@ def _encode_page(
                 layers.append(layer)
                 results.append(layer)
         if settings.denoise:
+            if preview:
+                preview.update("Removing specks")
             binary = images.enter_context(regions._denoise(binary, dpi, settings))
         for layer in layers:
             binary.paste(1, layer.box)
+        if preview:
+            preview.update("Encoding image")
         base, candidate = _background(binary, processing, optimize_crops)
         boxes = tuple(replace(region, output=_output(layer or base)) for region, layer in zip(boxes, results, strict=True))
         annotation = regions._annotation(rendered, boxes) if settings.preview_dir else None

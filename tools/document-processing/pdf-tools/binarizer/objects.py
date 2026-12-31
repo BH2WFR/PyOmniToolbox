@@ -27,6 +27,7 @@ from ..common.image_stream import BitonalCodec, ImageStream
 from ..common.pdf_images import pdf_to_display
 from ..compressor.engine import install_image_copy, prepare_image_copy
 from . import jbig2, raster, regions, smart_crop
+from .preview_progress import PreviewProgress
 from .settings import _Processing
 
 _MAX_DEPTH = 32
@@ -383,7 +384,8 @@ class _Engine:
 
     def __init__(self, document: pymupdf.Document, dpi: int, threshold: int,
                  processing: _Processing, workers: int, *, optimize_crops: bool = True,
-                 crop_candidates: frozenset[int] | None = None) -> None:
+                 crop_candidates: frozenset[int] | None = None, preview: PreviewProgress | None = None) -> None:
+        self.preview = preview
         self.document, self.dpi, self.threshold, self.processing = document, dpi, threshold, processing
         if processing.recompress:
             self.processing = replace(processing, vectors=False)
@@ -491,6 +493,8 @@ class _Engine:
                clip: pymupdf.Rect | None = None, *, inline: bool = False) -> int:
         """Render/queue an ordinary image; leave already binary stencil masks alone."""
         document = self.document
+        if self.preview:
+            self.preview.control.checkpoint()
         if document.xref_get_key(xref, "ImageMask")[1] == "true":
             return xref
         other = self.processing.recompress and not _plain_bitonal(document, xref, colors)
@@ -573,7 +577,8 @@ class _Engine:
             if clip is not None:
                 crop = smart_crop.visible_crop(grid, matrix, clip)
             future = self.executor.submit(raster._encode_scan, samples, grid, crop.box if crop else None,
-                                          dpi, self.threshold, self.processing, optimize_crops=self.optimize_crops)
+                                          dpi, self.threshold, self.processing, optimize_crops=self.optimize_crops,
+                                          preview=self.preview)
         else:
             image, mask = _render_image(document, xref, width, height, sampling,
                                         self.processing.regions.active, resources)
@@ -588,7 +593,8 @@ class _Engine:
                         if self.overrides is not None:
                             overrides = self._mapped(self.overrides, matrix, inverse=True)
                 future = self.executor.submit(raster._encode_page, image, dpi, self.threshold,
-                                              self.processing, overrides, optimize_crops=self.optimize_crops)
+                                              self.processing, overrides, optimize_crops=self.optimize_crops,
+                                              preview=self.preview)
             except BaseException:
                 image.close()
                 if mask is not None:

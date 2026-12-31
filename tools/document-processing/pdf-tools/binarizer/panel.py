@@ -1,4 +1,4 @@
-"""Extensible settings tabs; numeric edits commit on focus loss or mouse release."""
+"""Profile settings with delayed submission of typed values and deferred slider edits."""
 
 from typing import cast
 from PIL import features
@@ -14,6 +14,7 @@ from .settings import DEFAULT_PROCESSING, GRAY_LEVELS, MAX_DPI, MAX_EDGE_SIGMA, 
 from .ui_settings import Ui_SettingsPanel
 
 
+EDIT_DELAY_MS = 300
 SHADED_MODES = (("preserve", "Preserve text polarity"), ("black", "Black on white"),
                 ("gray2", "Gray2 - 4 levels"), ("gray4", "Gray4 - 16 levels"), ("keep", "Keep original"))
 CHOICES = {
@@ -62,7 +63,7 @@ NUMBER_RANGES = {
     "regions.white_point": (1, 255, 1),
     "regions.color_text_contrast": (1, 4, 0.1),
     "regions.color_text_white_point": (1, 255, 1),
-    "regions.denoise_area": (0.1, 100, 0.5),
+    "regions.denoise_area": (1, 100, 1),
     "regions.denoise_distance": (1, 100, 1),
 }
 
@@ -140,6 +141,7 @@ class SettingsPanel(QtWidgets.QWidget, Ui_SettingsPanel):
 
     configChanged = QtCore.Signal(object)
     validityChanged = QtCore.Signal(bool)
+    interactionStarted = QtCore.Signal()
     interactionFinished = QtCore.Signal()
 
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
@@ -149,6 +151,12 @@ class SettingsPanel(QtWidgets.QWidget, Ui_SettingsPanel):
         self.imported_regions = False
         self._loading = False
         self.editing = False
+        self.auto_committing = False
+        self._pending_spin: QtWidgets.QAbstractSpinBox | None = None
+        self._typing_timer = QtCore.QTimer(self)
+        self._typing_timer.setSingleShot(True)
+        self._typing_timer.setInterval(EDIT_DELAY_MS)
+        self._typing_timer.timeout.connect(self._commit_typed)
         self.setupUi(self)
         self._binarize_tabs = (self.text_scroll, self.special_scroll, self.images_scroll, self.cleanup_scroll)
         self._mode_shown: bool | None = None
@@ -302,7 +310,7 @@ class SettingsPanel(QtWidgets.QWidget, Ui_SettingsPanel):
                     editor.setRange(low, high)
                     editor.setSingleStep(step)
                 editor.setKeyboardTracking(False)
-                editor.lineEdit().textEdited.connect(self._editing_started)
+                editor.lineEdit().textEdited.connect(lambda _, spin=editor: self._editing_started(spin))
                 editor.editingFinished.connect(lambda key=key: self._commit(key))
                 editor.installEventFilter(self)
                 self._keys[editor] = key
@@ -354,6 +362,8 @@ class SettingsPanel(QtWidgets.QWidget, Ui_SettingsPanel):
         """Populate controls without generating edits or page assignments."""
         self._loading = True
         try:
+            self._typing_timer.stop()
+            self._pending_spin = None
             self.config = config
             values = config.values()
             values["regions.threshold"] = config.processing.regions.cutoff
@@ -398,9 +408,28 @@ class SettingsPanel(QtWidgets.QWidget, Ui_SettingsPanel):
                 result[key] = editor.value()
         return result
 
-    def _editing_started(self, *args: object) -> None:
-        if not self._loading:
-            self.editing = True
+    def _editing_started(self, spin: QtWidgets.QAbstractSpinBox | None = None) -> None:
+        if self._loading:
+            return
+        self.editing = True
+        self._pending_spin = spin
+        if spin is not None:
+            self._typing_timer.start()
+            if self._keys[spin] == "flate_level":
+                return
+        self.interactionStarted.emit()
+
+    def _commit_typed(self) -> None:
+        """Submit only complete numbers, keeping unfinished decimals and suffixes editable."""
+        spin = self._pending_spin
+        if spin is None or not spin.hasAcceptableInput():
+            return
+        self.auto_committing = True
+        try:
+            spin.interpretText()
+            self._commit(self._keys[spin])
+        finally:
+            self.auto_committing = False
 
     def commit_pending(self) -> bool:
         """Finish numeric edits before navigation or export snapshots are created."""
@@ -427,6 +456,8 @@ class SettingsPanel(QtWidgets.QWidget, Ui_SettingsPanel):
     def _commit(self, key: str) -> None:
         if self._loading:
             return
+        self._typing_timer.stop()
+        self._pending_spin = None
         values = self._values()
         if (key != "regions.profile" and self.config.processing.regions.threshold is None
                 and values["regions.threshold"] == self.config.processing.regions.cutoff):
@@ -501,10 +532,12 @@ class SettingsPanel(QtWidgets.QWidget, Ui_SettingsPanel):
                 self.sliders[key].setEnabled(state)
 
     def eventFilter(self, watched: QtCore.QObject, event: QtCore.QEvent) -> bool:
-        """Commit spin-button and slider keyboard edits only when interaction ends."""
-        if watched in self._keys and event.type() in (
-                QtCore.QEvent.Type.MouseButtonRelease, QtCore.QEvent.Type.KeyRelease, QtCore.QEvent.Type.FocusOut):
-            if event.type() != QtCore.QEvent.Type.KeyRelease or isinstance(watched, QtWidgets.QSlider):
-                key = self._keys[watched]
-                QtCore.QTimer.singleShot(0, lambda: self._commit(key))
+        """Collect completed slider and spin steps without submitting partial numeric text."""
+        if watched in self._keys:
+            released = event.type() == QtCore.QEvent.Type.MouseButtonRelease
+            if event.type() == QtCore.QEvent.Type.KeyRelease and isinstance(event, QtGui.QKeyEvent):
+                released = isinstance(watched, QtWidgets.QSlider) or event.key() in (
+                    QtCore.Qt.Key.Key_Up, QtCore.Qt.Key.Key_Down, QtCore.Qt.Key.Key_PageUp, QtCore.Qt.Key.Key_PageDown)
+            if released or (isinstance(watched, QtWidgets.QSlider) and event.type() == QtCore.QEvent.Type.FocusOut):
+                self._commit(self._keys[watched])
         return super().eventFilter(watched, event)

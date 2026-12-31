@@ -26,6 +26,7 @@ from ..common.pdf_images import ImageElement
 from ..common.protocol import Json
 from ..common.preview_buffer import PreviewBuffer
 from ..common.viewer import RegionStyle, pixmap_from_png
+from .panel import EDIT_DELAY_MS
 from .preview_cache import PreviewCache, PreviewFrame, PreviewState, Rectangle
 from .project import BUILTIN_IDS, DEFAULT_ID, SKIP_ID, Config, Project
 from .settings import MAX_WORKERS
@@ -87,12 +88,14 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         self._preview_requested = False
         self._preview_revision = 0
         self._inflight_preview: PreviewState | None = None
+        self._preview_workspace: TemporaryDirectory[str] | None = None
         self.preview_cache = PreviewCache()
         self._region_boxes: list[tuple[float, float, float, float]] = []
         self._region_styles: tuple[RegionStyle, ...] = ()
         self._regions_available = False
         self._elevated = sys.platform == "win32" and System.is_elevated()
-        self.runner = EditorJobs(entry, self, refresh=self._refresh_enabled, completed=self._completed)
+        self.runner = EditorJobs(entry, self, refresh=self._refresh_enabled, completed=self._completed,
+                                 progress=self._progress)
         self.preview_buffer = PreviewBuffer()
         self.preview_timer = QtCore.QTimer(self)
         self.preview_timer.setSingleShot(True)
@@ -136,6 +139,7 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         self.apply_profile_button.clicked.connect(lambda: self._invoke(self._apply_profile_pages))
         self.settings.configChanged.connect(self._settings_changed)
         self.settings.validityChanged.connect(self._validity_changed)
+        self.settings.interactionStarted.connect(self._hold_preview)
         self.settings.interactionFinished.connect(self._resume_preview)
         self.output_tab = self._build_output()
         self.settings.tabs.addTab(self.output_tab, "Output")
@@ -222,6 +226,10 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         editable = loaded and not self.runner.blocks_editing
         self.profiles_box.setEnabled(editable)
         self.settings.setEnabled(editable)
+        bar = self.task_buttons.progress_bar
+        if self.runner.blocks_editing and bar is not None:
+            bar.resetFormat()
+            bar.setToolTip("")
         self.open_pdf_button.setEnabled(idle)
         self.close_pdf_button.setEnabled(loaded and idle)
         for widget in (self.original, self.show_regions, self.navigation):
@@ -242,6 +250,9 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
             return
         if not valid:
             self.preview_timer.stop()
+            self._preview_revision += 1
+            self._cancel_preview()
+            self._preview_bar("Invalid input")
             self.status.setText(f"Invalid settings: {self.settings.error.text()}")
         self._refresh_enabled()
 
@@ -540,7 +551,7 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         self.project.profiles[identity].config = config
         self._settings_edited()
         if old.preview_key() != config.preview_key():
-            self._profile_changed_preview()
+            self._profile_changed_preview(0 if self.settings.auto_committing else EDIT_DELAY_MS)
 
     def _output_changed(self) -> None:
         if self._loading or self.runner.blocks_editing or self.project is None:
@@ -621,13 +632,13 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         if self.project.region_boxes_active and not self._regions_available:
             self._schedule_preview(0)
 
-    def _profile_changed_preview(self) -> None:
+    def _profile_changed_preview(self, delay: int = 0) -> None:
         if self.project is None:
             return
         if self.project.show_original:
             self._original_warning = True
             self._warning_style()
-        self._schedule_preview(0)
+        self._schedule_preview(delay)
 
     def _warning_style(self) -> None:
         skipped = bool(self.project and self.project.assignments[self.project.current_page] == SKIP_ID)
@@ -644,6 +655,51 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
             return replace(self.project, show_original=self.viewer.showing_original)
         return self.project
 
+    def _preview_bar(self, label: str, *, busy: bool = False, done: int = 0, total: int = 0) -> None:
+        """Use the footer bar for the current step without changing export controls."""
+        bar = self.task_buttons.progress_bar
+        if bar is None or self.runner.blocks_editing:
+            return
+        bar.setEnabled(busy)
+        bar.setRange(0, total if busy else 100)
+        bar.setFormat("%p%" if busy else label)
+        bar.setValue(done)
+        bar.setToolTip(label)
+
+    def _progress(self, message: dict[str, Json]) -> None:
+        if "preview_revision" not in message:
+            self.runner.controlStatus.emit(str(message.get("stage", "Processing…")))
+            return
+        if (message["preview_revision"] != self._preview_revision or not self.runner.previewing
+                or self._inflight_preview is None):
+            return
+        stage = str(message["stage"])
+        done, total = cast(int, message["stage_done"]), cast(int, message["stage_total"])
+        self._preview_bar(stage, busy=True, done=done, total=total)
+        self.status.setText(f"Preview page {self._inflight_preview.page + 1} · {stage}…")
+
+    def _cancel_preview(self) -> None:
+        """Signal only the current preview. Revision checks still guard late replies."""
+        if self.runner.previewing and self._preview_workspace is not None:
+            try:
+                (Path(self._preview_workspace.name) / "stop").touch()
+            except OSError:
+                # The private marker might be unavailable. Discard the reply as stale.
+                pass
+
+    def _hold_preview(self) -> None:
+        """The displayed pixels belong to the previous edit until input settles."""
+        if self.project is None or self._loading or self.runner.blocks_editing or self.viewer.showing_original:
+            return
+        if not self._preview_requested or self.preview_timer.isActive():
+            self._preview_revision += 1
+            self._cancel_preview()
+        self.preview_timer.stop()
+        self._preview_requested = True
+        self.save_shown_page.setEnabled(False)
+        self._preview_bar("Editing…")
+        self.status.setText(f"Page {self.project.current_page + 1} · Editing settings · Preview pending")
+
     def _schedule_preview(self, delay: int = PREVIEW_DELAY_MS) -> None:
         if self.project is None or not self.settings.valid:
             return
@@ -652,6 +708,10 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         self._preview_revision += 1
         self.preview_timer.stop()
         state = PreviewState.from_project(self._preview_project())
+        active = self._inflight_preview
+        # A brief Space comparison can still reuse the processed frame on release.
+        if active is not None and active != state and replace(active, original=True) != state:
+            self._cancel_preview()
         if not self.runner.blocks_editing and (frame := self.preview_cache.get(state)) is not None:
             self._preview_requested = False
             self._display_preview(frame, cached=True)
@@ -661,10 +721,16 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         self._region_styles = ()
         self.viewer.set_regions([])
         self.navigation.load_images(())
-        if not self.runner.busy:
-            self.preview_timer.start(0 if state.original else delay)
-        previous = f"; displaying page {self._displayed_page + 1}" if self._displayed_page is not None else ""
-        self.status.setText(f"Waiting to preview page {self.project.current_page + 1}{previous}...")
+        # Count the delay while a superseded worker unwinds, not after it finishes.
+        self.preview_timer.start(0 if state.original else delay)
+        self._preview_bar("Queued" if self.runner.previewing else "Waiting")
+        if self._displayed_page == state.page:
+            previous = " · Previous settings shown"
+        elif self._displayed_page is not None:
+            previous = f" · Showing page {self._displayed_page + 1}"
+        else:
+            previous = ""
+        self.status.setText(f"Page {state.page + 1} · Preview pending{previous}")
 
     def _start_preview(self) -> None:
         if self.project is None or self.runner.busy or not self.settings.valid or self.settings.has_active_edit():
@@ -674,16 +740,29 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         project = self._preview_project()
         self._inflight_preview = PreviewState.from_project(project)
         self._operation = Operation.PREVIEW
-        self.status.setText(f"Rendering page {self.project.current_page + 1}...")
+        self.status.setText(f"Preview page {project.current_page + 1} · Starting…")
         try:
+            self._preview_workspace = TemporaryDirectory(prefix="pdf-preview-", ignore_cleanup_errors=True)
             self.runner.start({"operation": self._operation.value, "path": str(project.source), "project": project.to_data(),
                                "password": self.password, "revision": self._preview_revision,
+                               "cancel": str(Path(self._preview_workspace.name) / "stop"),
                                "pixel_buffer": self.preview_buffer.name})
+            if self.runner.previewing:
+                self._preview_bar("Starting preview", busy=True)
         except OSError as exc:
-            self._error(f"Cannot allocate the preview buffer: {exc}")
+            self._finish_preview()
+            self._operation = Operation.NONE
+            self._error(f"Cannot prepare the preview: {exc}")
+
+    def _finish_preview(self) -> None:
+        self._inflight_preview = None
+        if self._preview_workspace is not None:
+            self._preview_workspace.cleanup()
+            self._preview_workspace = None
 
     def _resume_preview(self) -> None:
-        if self._preview_requested and not self._loading and not self.runner.busy:
+        if (self._preview_requested and not self._loading and not self.runner.busy
+                and not self.preview_timer.isActive() and not self.settings.has_active_edit()):
             self._schedule_preview(0)
 
     def _display_preview(self, frame: PreviewFrame, *, cached: bool = False) -> None:
@@ -702,6 +781,7 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         self._displayed_page = state.page
         profile = self.project.profiles[self.project.assignments[state.page]]
         mode = "Original" if state.original else "Processed"
+        self._preview_bar("Original" if state.original else "Updated", done=100)
         suffix = " (cached)" if cached else ""
         self.status.setText(f"{mode} page {state.page + 1} / {self.project.page_count} - {profile.name}{suffix}")
 
@@ -762,6 +842,9 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
         operation = self._operation
         self._operation = Operation.NONE
         kind = message.get("kind")
+        inflight = self._inflight_preview
+        if operation == Operation.PREVIEW:
+            self._finish_preview()
         if operation == Operation.BINARIZE and kind != "binarized" and self._pending_workspace is not None:
             self._pending_workspace.cleanup()
             self._pending_workspace = None
@@ -775,7 +858,7 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
             self._adopt(message)
         elif kind == "preview" and self.project is not None:
             try:
-                state = self._inflight_preview
+                state = inflight
                 stale = message.get("revision") != self._preview_revision
                 if stale:
                     # A short Space press may finish processing after the user has released it.
@@ -805,7 +888,6 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
                                            for color, label, dashed in cast(list[list[object]],
                                                                             message.get("region_styles", []))))
                 self.preview_cache.put(frame)
-                self._inflight_preview = None
                 if not stale:
                     self._display_preview(frame)
             except (ValueError, KeyError) as exc:
@@ -841,12 +923,15 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
                 QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(path))
             if message.get("source_replaced"):
                 self._reload_source(Path(path))
+        elif kind == "cancelled" and operation == Operation.PREVIEW:
+            # A superseding request already owns the status, timer and current page.
+            self._resume_preview()
+            return
         elif kind == "cancelled":
             self.status.setText("Conversion cancelled." if operation == Operation.BINARIZE else "Save cancelled.")
         elif kind == "error":
             if (operation == Operation.PREVIEW and self.project is not None
-                    and self._inflight_preview != PreviewState.from_project(self._preview_project())):
-                self._inflight_preview = None
+                    and inflight != PreviewState.from_project(self._preview_project())):
                 self._resume_preview()
                 return
             if operation == Operation.INSPECT and message.get("code") == "password":
@@ -880,7 +965,10 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
             if choice == QtWidgets.QMessageBox.StandardButton.Yes:
                 if self.runner.busy:
                     self._close_after_job = True
-                    self.runner.stop()
+                    if self.runner.previewing:
+                        self._cancel_preview()
+                    else:
+                        self.runner.stop()
                 else:
                     QtCore.QTimer.singleShot(0, self.close)
             return
@@ -888,6 +976,11 @@ class BinarizeWindow(QtWidgets.QMainWindow, Ui_BinarizeWindow):
             self._resume_preview()
             event.ignore()
             return
+        # Qt delivers editingFinished on focus loss after the close event.
+        # Do not let that submission launch a worker against a released document.
+        self._loading = True
+        self._preview_requested = False
+        self.preview_timer.stop()
         self._clear_draft()
         self.runner.shutdown()
         self.preview_buffer.close()
